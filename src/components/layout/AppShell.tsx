@@ -1,3 +1,4 @@
+import { API_ON } from '@/api/client'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BriefcaseBusiness, CalendarRange, ClipboardList, FolderCog, FolderKanban, Gauge, Info, LayoutGrid, Link2, LogOut,
@@ -207,7 +208,7 @@ export function AppShell() {
               </div>
             ))}
           </nav>
-          <div className="border-t px-4 py-3 text-xs text-muted-foreground">Mock data · stored in this browser</div>
+          <div className="border-t px-4 py-3 text-xs text-muted-foreground">{API_ON ? 'Projects & HR are saved on the server. Other modules are still stored in this browser.' : 'Mock data · stored in this browser'}</div>
         </aside>
       )}
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">

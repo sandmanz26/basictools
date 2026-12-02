@@ -20,7 +20,9 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate-cli.ts",
     "db:seed": "tsx --env-file-if-exists=.env src/db/seed-cli.ts",
     "db:migrate:prod": "node dist/db/migrate-cli.js",
-    "db:seed:prod": "node dist/db/seed-cli.js"
+    "db:seed:prod": "node dist/db/seed-cli.js",
+    "seed:sql": "tsx src/db/seed-sql-cli.ts",
+    "admin:sql": "tsx src/db/hash-cli.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

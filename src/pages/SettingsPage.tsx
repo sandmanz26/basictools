@@ -1,3 +1,4 @@
+import { API_ON } from '@/api/client'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Lock, Plus } from 'lucide-react'
@@ -36,7 +37,7 @@ export default function SettingsPage() {
             {canRoles && <TabsTrigger value="roles">Roles & permissions</TabsTrigger>}
             {canRoles && <TabsTrigger value="users">Team{users.some((u) => u.status === 'pending') && <span className="ml-1.5 size-2 rounded-full bg-red-600" />}</TabsTrigger>}
             <TabsTrigger value="account">Account</TabsTrigger>
-            {canRoles && <TabsTrigger value="data">Demo data</TabsTrigger>}
+            {canRoles && !API_ON && <TabsTrigger value="data">Demo data</TabsTrigger>}
           </TabsList>
 
           {canRoles && <TabsContent value="roles" className="space-y-3 pt-4">
@@ -105,7 +106,7 @@ export default function SettingsPage() {
             <ChangePassword />
           </TabsContent>
 
-          {canRoles && <TabsContent value="data" className="space-y-3 pt-4">
+          {canRoles && !API_ON && <TabsContent value="data" className="space-y-3 pt-4">
             <p className="text-sm text-muted-foreground">Everything is stored in this browser (localStorage). There is no backend yet.</p>
             <Button variant="destructive" onClick={() => confirm('Reset all data to the demo set?') && reset()}>Reset demo data</Button>
           </TabsContent>}

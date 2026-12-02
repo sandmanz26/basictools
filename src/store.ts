@@ -191,20 +191,33 @@ const DEMO_MEETINGS: ProjectMeeting[] = [
   { id: 'mt-2', projectId: 'p1', title: 'Scope review', date: '2026-10-06', startTime: '14:00', endTime: '15:00', attendees: ['Rina (PM)', 'Budi (Client)'], summary: 'Reviewed what is in and out of scope for phase 2.', decisions: 'Reporting module moves to phase 3. Client signs the change request.', location: 'Teams', joinUrl: '', outlookId: '', status: 'held', createdBy: 'Rina (PM)', createdAt: '2026-10-06T15:10:00.000Z' },
 ]
 
+/** Demo data only exists in demo mode. With the API on, a real account must never see fake invoices, leads or tasks. */
+const demo = <T,>(v: T, empty: T): T => (API_ON ? empty : v)
+
+/** Keys of the store that hold demo content (everything except the server-backed HR data, roles and settings). */
+const DEMO_KEYS = ['tasks', 'milestones', 'risks', 'members', 'budget', 'updates', 'shares', 'leads', 'templates', 'invoices', 'schedules', 'projectMeetings'] as const
+const LIVE_FLAG = 'hf-live-clean-v1'
+/** First API sign-in in this browser: drop demo content a previous demo-mode visit left behind. Runs once per browser. */
+export function clearDemoOnce() {
+  try { if (localStorage.getItem(LIVE_FLAG)) return; localStorage.setItem(LIVE_FLAG, '1') } catch { return }
+  useStore.setState(Object.fromEntries(DEMO_KEYS.map((k) => [k, []])) as Partial<State>)
+  useStore.setState((s) => ({ scheduleEvents: {}, users: s.users.filter((u) => u.id === s.currentUserId) }))
+}
+
 const seed = () => ({
-  projects: PROJECTS,
-  positions: POSITIONS,
-  candidates: CANDIDATES,
-  talents: TALENTS,
-  tasks: TASKS,
-  milestones: MILESTONES,
-  risks: RISKS,
-  members: MEMBERS,
-  budget: BUDGET,
-  updates: UPDATES,
+  projects: demo(PROJECTS, []),
+  positions: demo(POSITIONS, []),
+  candidates: demo(CANDIDATES, []),
+  talents: demo(TALENTS, []),
+  tasks: demo(TASKS, []),
+  milestones: demo(MILESTONES, []),
+  risks: demo(RISKS, []),
+  members: demo(MEMBERS, []),
+  budget: demo(BUDGET, []),
+  updates: demo(UPDATES, []),
   roles: ROLES,
-  users: USERS,
-  shares: [
+  users: demo(USERS, []),
+  shares: demo([
     {
       id: 'demo-public', projectId: 'p1', label: 'Hiring managers (public)', access: 'public' as const, password: '',
       view: 'kanban' as const, showSalary: false, showContact: false, positionIds: [], enabled: true, createdAt: '2026-10-30', views: 12,
@@ -213,21 +226,21 @@ const seed = () => ({
       id: 'demo-private', projectId: 'p1', label: 'Leadership review (password)', access: 'password' as const, password: 'hire2026',
       view: 'table' as const, showSalary: true, showContact: true, positionIds: [], enabled: true, createdAt: '2026-10-31', views: 3,
     },
-  ],
-  leads: LEADS,
+  ], []),
+  leads: demo(LEADS, []),
   mktStages: DEFAULT_MKT_STAGES(),
   mktFields: [] as FieldDef[],
   mktColumns: DEFAULT_LEAD_COLUMNS,
-  templates: EMAIL_TEMPLATES,
+  templates: demo(EMAIL_TEMPLATES, []),
   emails: [] as SentEmail[],
-  invoices: INVOICES,
-  schedules: SCHEDULES,
+  invoices: demo(INVOICES, []),
+  schedules: demo(SCHEDULES, []),
   statuses: DEFAULT_STATUSES(),
   billingProfile: { company: '', address: '', email: '', phone: '', taxId: '', paymentNote: '', banks: [], defaultTaxPct: 11, defaultTermDays: 14 } as BillingProfile,
   scheduleEvents: {} as Record<string, ScheduleEvent>,
   broadcasts: [] as Broadcast[],
   meetingFollowups: {} as Record<string, MeetingFollowup>,
-  projectMeetings: DEMO_MEETINGS,
+  projectMeetings: demo(DEMO_MEETINGS, []),
   msConfig: { clientId: (import.meta.env.VITE_MS_CLIENT_ID as string | undefined) ?? '', tenant: (import.meta.env.VITE_MS_TENANT as string | undefined) ?? 'common' },
   currentUserId: 'u1',
   activeProjectId: 'p1',

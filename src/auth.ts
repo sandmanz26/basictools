@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { nanoid } from 'nanoid'
-import { useStore } from '@/store'
+import { clearDemoOnce, useStore } from '@/store'
 import { USERS } from '@/data/mock'
 import type { User } from '@/types'
 import { hydrateHr, clearHr } from '@/api/hydrate'
@@ -63,6 +63,7 @@ export const useAuth = create<AuthState>()(
             setAccessToken(r.accessToken)
             const user = adopt(r.user)
             clearHr() // never show a previous account's cached data
+            clearDemoOnce()
             void hydrateHr().catch(reportSyncError)
             set({ session: { userId: user.id, expiresAt: Date.now() + API_SESSION_MS } })
             return { ok: true }
@@ -220,6 +221,7 @@ if (API_ON) {
     void refreshSession().then(async (ok) => {
       if (!ok) return useAuth.setState({ session: null })
       try { adopt(await api<ApiUser>('GET', '/auth/me')) } catch { return useAuth.setState({ session: null }) }
+      clearDemoOnce()
       void hydrateHr().catch(reportSyncError)
     })
   }
