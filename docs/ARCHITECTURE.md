@@ -153,7 +153,9 @@ Permission to area map (identical ids to `src/types.ts`):
 | Share links | `share.manage` | `share.manage` (+ `salary.view` to publish salary) |
 | PM tasks, milestones, risks, team, status updates | `module.pm` | `pm.edit` |
 | Budget | `pm.edit` or `pm.invoice` | `pm.edit` |
-| Invoices, schedules, billing profile | `pm.invoice` | `pm.invoice` |
+| Invoices, payments, schedules, billing profile | `pm.invoice` | `pm.invoice` |
+| Bank accounts | `module.pm` | `pm.invoice` |
+| Document links (`/file-refs`) | `module.pm` | `pm.edit` for projects, `pm.invoice` for invoices and schedules |
 | Leads, templates, columns | `module.mkt` | `mkt.edit` |
 | Broadcasts, suppressions | `module.mkt` | `mkt.send` |
 | Users and roles | `roles.manage` | `roles.manage` |

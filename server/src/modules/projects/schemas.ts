@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isoTs, stagesSchema } from '../../lib/schemas.js'
+import { fileRefOut } from '../file-refs/schemas.js'
 
 const flag = z.boolean()
 const dateOrEmpty = z.union([z.literal(''), z.iso.date()])
@@ -49,6 +50,9 @@ export const projectOut = z.object({
   createdAt: isoTs,
   updatedAt: isoTs,
 })
+
+/** GET /projects/:id also embeds the project's document links (read-only; write through /file-refs). */
+export const projectDetailOut = projectOut.extend({ files: z.array(fileRefOut) })
 
 export const projectCreate = z.object({
   /** Optional client-generated id, so the browser can create and show a record before the server answers. */

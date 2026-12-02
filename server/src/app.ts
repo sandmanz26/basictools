@@ -13,10 +13,15 @@ import { talentRoutes } from './modules/talents/routes.js'
 import { candidateRoutes } from './modules/candidates/routes.js'
 import { invoiceRoutes } from './modules/invoices/routes.js'
 import { scheduleRoutes } from './modules/schedules/routes.js'
+import { bankAccountRoutes } from './modules/bank-accounts/routes.js'
+import { fileRefRoutes } from './modules/file-refs/routes.js'
 import { shareRoutes } from './modules/share/routes.js'
 import { crudRoutes } from './modules/crud/routes.js'
 import { broadcastRoutes } from './modules/broadcasts/routes.js'
 import { cronRoutes } from './modules/cron/routes.js'
+import { meetingRoutes } from './modules/meetings/routes.js'
+import { emailAttachmentRoutes } from './modules/email-attachments/routes.js'
+import { sentEmailRoutes } from './modules/sent-emails/routes.js'
 import { unsubscribeRoutes } from './modules/broadcasts/unsubscribe-routes.js'
 
 export interface BuildOptions {
@@ -90,11 +95,16 @@ export async function buildApp(ctx: AppContext, opts: BuildOptions = {}): Promis
       await api.register(candidateRoutes)
       await api.register(invoiceRoutes)
       await api.register(scheduleRoutes)
+      await api.register(bankAccountRoutes)
+      await api.register(fileRefRoutes)
       await api.register(shareRoutes)
       await api.register(crudRoutes)
       await api.register(broadcastRoutes)
       await api.register(unsubscribeRoutes)
       await api.register(cronRoutes)
+      await api.register(meetingRoutes)
+      await api.register(emailAttachmentRoutes)
+      await api.register(sentEmailRoutes)
     },
     { prefix: '/api/v1' },
   )

@@ -114,7 +114,7 @@ server/
     mail/                  MailProvider interface + console, smtp (nodemailer), graph (stub)
     jobs/                  broadcast-worker.ts (queue loop) and throttle.ts (pure caps/backoff maths)
     modules/<area>/        routes.ts (HTTP + validation), service.ts / logic.ts (rules), schemas.ts (Zod)
-      auth users projects positions talents candidates invoices schedules share crud broadcasts
+      auth users projects positions talents candidates invoices schedules bank-accounts file-refs share crud broadcasts
   tests/                   Vitest suites (PGlite) incl. one that drives the real node-postgres path
 ```
 

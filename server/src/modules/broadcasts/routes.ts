@@ -9,9 +9,14 @@ import { emailField, idParam, isoTs, okBody, patchOf } from '../../lib/schemas.j
 import { auth, guard } from '../../plugins/authz.js'
 import { todayStr } from '../../lib/dates.js'
 import { fillMerge, MERGE_FIELDS, renderBroadcast } from './render.js'
+import { deleteUnreferenced, loadMailAttachments, MissingAttachmentError, resolveAttachments, toMeta, type StoredAttachment } from '../email-attachments/service.js'
 import { audienceFilters, countsFor, describeAudience, selectAudience } from './service.js'
 
 const countsOut = z.object({ pending: z.number(), sending: z.number(), sent: z.number(), failed: z.number(), skipped: z.number(), cancelled: z.number(), total: z.number() })
+const attachmentOut = z.object({ id: z.string(), name: z.string(), size: z.number(), type: z.string() })
+/** Existing uploads (POST /email-attachments) to send with every message: ids, or objects carrying an id. */
+const attachmentRef = z.union([z.uuid(), z.object({ id: z.uuid() })])
+const refIds = (refs: z.infer<typeof attachmentRef>[]) => refs.map((r) => (typeof r === 'string' ? r : r.id))
 const base = {
   name: z.string().trim().min(1).max(200),
   subject: z.string().trim().min(1).max(500),
@@ -22,6 +27,8 @@ const base = {
   dailyCap: z.number().int().min(0).max(100_000).nullable().default(null),
   windowStart: z.number().int().min(0).max(23).nullable().default(null),
   windowEnd: z.number().int().min(1).max(24).nullable().default(null),
+  /** Files already uploaded to /email-attachments; at most 3 MB in total. Drafts only. */
+  attachments: z.array(attachmentRef).max(10).default([]),
 }
 const checkWindow = (start: number | null | undefined, end: number | null | undefined) => {
   if ((start == null) !== (end == null)) throw badRequest('Set both windowStart and windowEnd, or neither.')
@@ -40,6 +47,7 @@ const broadcastOut = z.object({
   dailyCap: z.number().nullable(),
   windowStart: z.number().nullable(),
   windowEnd: z.number().nullable(),
+  attachments: z.array(attachmentOut),
   pausedReason: z.string(),
   resumeAt: isoTs.nullable(),
   status: z.enum(['draft', 'running', 'paused', 'done', 'cancelled']),
@@ -97,7 +105,7 @@ export const broadcastRoutes: FastifyPluginAsyncZod = async (app) => {
   }
   const shape = async (rows: (typeof broadcasts.$inferSelect)[]) => {
     const counts = await countsFor(db, rows.map((r) => r.id))
-    return rows.map((r) => ({ ...r, filters: r.filters as z.infer<typeof audienceFilters>, counts: counts.get(r.id) ?? { pending: 0, sending: 0, sent: 0, failed: 0, skipped: 0, cancelled: 0, total: 0 } }))
+    return rows.map((r) => ({ ...r, attachments: r.attachments.map(toMeta), filters: r.filters as z.infer<typeof audienceFilters>, counts: counts.get(r.id) ?? { pending: 0, sending: 0, sent: 0, failed: 0, skipped: 0, cancelled: 0, total: 0 } }))
   }
   const detail = async (id: string) => {
     const [b] = await shape([await getRow(id)])
@@ -136,7 +144,9 @@ export const broadcastRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/broadcasts', { onRequest: send, schema: { tags, summary: 'Create a draft broadcast', body: broadcastCreate, response: { 201: broadcastOut } } }, async (req, reply) => {
     checkWindow(req.body.windowStart, req.body.windowEnd)
-    const [row] = await db.insert(broadcasts).values({ ...req.body, audience: describeAudience(req.body.filters), createdBy: auth(req).user.id }).returning()
+    const { attachments: refs, ...fields } = req.body
+    const attachments = await resolveAttachments(db, refIds(refs))
+    const [row] = await db.insert(broadcasts).values({ ...fields, attachments, audience: describeAudience(req.body.filters), createdBy: auth(req).user.id }).returning()
     if (!row) throw new Error('broadcast insert failed')
     await audit(db, req, { action: 'broadcast.create', entity: 'broadcast', entityId: row.id })
     const [out] = await shape([row])
@@ -148,7 +158,9 @@ export const broadcastRoutes: FastifyPluginAsyncZod = async (app) => {
     const cur = await getRow(req.params.id)
     if (cur.status !== 'draft') throw conflict('Only drafts can be edited.', 'NOT_DRAFT')
     checkWindow(req.body.windowStart !== undefined ? req.body.windowStart : cur.windowStart, req.body.windowEnd !== undefined ? req.body.windowEnd : cur.windowEnd)
-    const patch = { ...req.body, ...(req.body.filters ? { audience: describeAudience(req.body.filters) } : {}) }
+    const { attachments: refs, ...fields } = req.body
+    const attachments: StoredAttachment[] | undefined = refs !== undefined ? await resolveAttachments(db, refIds(refs)) : undefined
+    const patch = { ...fields, ...(attachments ? { attachments } : {}), ...(fields.filters ? { audience: describeAudience(fields.filters) } : {}) }
     const [row] = Object.keys(patch).length ? await db.update(broadcasts).set(patch).where(eq(broadcasts.id, cur.id)).returning() : [cur]
     const [out] = await shape([row ?? cur])
     if (!out) throw notFound('Broadcast')
@@ -162,7 +174,11 @@ export const broadcastRoutes: FastifyPluginAsyncZod = async (app) => {
     const to = req.body.to ?? a.user.email
     if (to !== a.user.email) throw badRequest('Test mails can only go to your own account email.')
     const msg = renderBroadcast(b, { email: to, broadcastId: b.id, merge: { name: a.user.name, firstName: a.user.name.split(/\s+/)[0] ?? '', company: 'Example Co', title: 'Manager', owner: a.user.name } }, config)
-    await mail.send({ ...msg, subject: `[TEST] ${msg.subject}` })
+    const attachments = await loadMailAttachments(db, b.attachments).catch((err: unknown) => {
+      if (err instanceof MissingAttachmentError) throw conflict(`${err.message} Upload it again and attach it to the draft.`, 'ATTACHMENT_MISSING')
+      throw err
+    })
+    await mail.send({ ...msg, subject: `[TEST] ${msg.subject}`, attachments })
     await audit(db, req, { action: 'broadcast.test_send', entity: 'broadcast', entityId: b.id })
     return { ok: true as const }
   })
@@ -232,6 +248,8 @@ export const broadcastRoutes: FastifyPluginAsyncZod = async (app) => {
     const b = await getRow(req.params.id)
     if (b.status === 'running' || b.status === 'paused') throw conflict('Cancel the broadcast first.', 'BAD_STATE')
     await db.delete(broadcasts).where(eq(broadcasts.id, b.id))
+    // Files only this broadcast used go with it; ones another broadcast still references stay.
+    await deleteUnreferenced(db, b.attachments.map((x) => x.path))
     await audit(db, req, { action: 'broadcast.delete', entity: 'broadcast', entityId: b.id })
     return { ok: true as const }
   })
@@ -260,7 +278,7 @@ export const broadcastRoutes: FastifyPluginAsyncZod = async (app) => {
   })
 
   // ---------- one-off email to a single lead (the lead page "send email" action) ----------
-  const sentOut = z.object({ id: z.uuid(), leadId: z.uuid().nullable(), to: z.string(), subject: z.string(), body: z.string(), status: z.enum(['sent', 'failed']), error: z.string(), sentAt: isoTs })
+  const sentOut = z.object({ id: z.uuid(), leadId: z.uuid().nullable(), to: z.string(), subject: z.string(), body: z.string(), status: z.enum(['sent', 'failed']), error: z.string(), attachments: z.array(z.string()), sentAt: isoTs })
   const asSent = (r: typeof sentEmails.$inferSelect) => ({ ...r, status: r.status === 'sent' ? ('sent' as const) : ('failed' as const) })
 
   app.get('/leads/:id/emails', { onRequest: read, schema: { tags: ['marketing: leads'], summary: 'Emails sent to this lead one by one', params: idParam, response: { 200: z.object({ data: z.array(sentOut) }) } } }, async (req) => {
@@ -273,7 +291,7 @@ export const broadcastRoutes: FastifyPluginAsyncZod = async (app) => {
     {
       onRequest: send,
       config: { rateLimit: { max: 30, timeWindow: 60_000 } },
-      schema: { tags: ['marketing: leads'], summary: 'Send one email to a lead. Merge fields work; unsubscribed or suppressed leads are refused', params: idParam, body: z.object({ subject: z.string().trim().min(1).max(500), body: z.string().min(1).max(100_000) }), response: { 201: sentOut } },
+      schema: { tags: ['marketing: leads'], summary: 'Send one email to a lead. Merge fields work; unsubscribed or suppressed leads are refused', params: idParam, body: z.object({ subject: z.string().trim().min(1).max(500), body: z.string().min(1).max(100_000), attachmentIds: z.array(z.uuid()).max(10).default([]) }), response: { 201: sentOut } },
     },
     async (req, reply) => {
       const a = auth(req)
@@ -287,16 +305,18 @@ export const broadcastRoutes: FastifyPluginAsyncZod = async (app) => {
       const merge = { name, firstName: name.split(/\s+/)[0] ?? '', company: lead.company, title: lead.title, owner: lead.owner }
       const subject = fillMerge(req.body.subject, merge).replace(/[\r\n]+/g, ' ').trim()
       const text = fillMerge(req.body.body, merge)
+      const files = await resolveAttachments(db, req.body.attachmentIds)
+      const attachments = await loadMailAttachments(db, files)
       let status: 'sent' | 'failed' = 'sent'
       let error = ''
       let providerMessageId: string | null = null
       try {
-        providerMessageId = (await mail.send({ to, subject, text })).messageId
+        providerMessageId = (await mail.send({ to, subject, text, ...(attachments.length ? { attachments } : {}) })).messageId
       } catch (err) {
         status = 'failed'
         error = (err instanceof Error ? err.message : String(err)).slice(0, 1000)
       }
-      const [row] = await db.insert(sentEmails).values({ leadId: lead.id, to, subject, body: text, status, error, sentBy: a.user.id, providerMessageId }).returning()
+      const [row] = await db.insert(sentEmails).values({ leadId: lead.id, to, subject, body: text, status, error, sentBy: a.user.id, providerMessageId, attachments: files.map((f) => f.name) }).returning()
       if (!row) throw new Error('sent email insert failed')
       if (status === 'sent') await db.update(leads).set({ lastContactAt: todayStr() }).where(eq(leads.id, lead.id))
       await audit(db, req, { action: `lead.email_${status}`, entity: 'lead', entityId: lead.id })

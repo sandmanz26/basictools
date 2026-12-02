@@ -25,12 +25,12 @@ describe('throttle helpers', () => {
 
   it('send window is evaluated in the configured time zone', () => {
     const caps = { windowStartHour: 9, windowEndHour: 17, tz: 'Asia/Jakarta' } // UTC+7
-    expect(localHour(new Date('2026-11-09T02:00:00Z'), 'Asia/Jakarta')).toBe(9)
-    expect(inSendWindow(new Date('2026-11-09T01:59:00Z'), caps)).toBe(false) // 08:59
-    expect(inSendWindow(new Date('2026-11-09T02:00:00Z'), caps)).toBe(true) // 09:00
-    expect(inSendWindow(new Date('2026-11-09T09:59:00Z'), caps)).toBe(true) // 16:59
-    expect(inSendWindow(new Date('2026-11-09T10:00:00Z'), caps)).toBe(false) // 17:00
-    expect(inSendWindow(new Date('2026-11-09T20:00:00Z'), { windowStartHour: 0, windowEndHour: 24, tz: 'Asia/Jakarta' })).toBe(true)
+    expect(localHour(new Date('2030-11-09T02:00:00Z'), 'Asia/Jakarta')).toBe(9)
+    expect(inSendWindow(new Date('2030-11-09T01:59:00Z'), caps)).toBe(false) // 08:59
+    expect(inSendWindow(new Date('2030-11-09T02:00:00Z'), caps)).toBe(true) // 09:00
+    expect(inSendWindow(new Date('2030-11-09T09:59:00Z'), caps)).toBe(true) // 16:59
+    expect(inSendWindow(new Date('2030-11-09T10:00:00Z'), caps)).toBe(false) // 17:00
+    expect(inSendWindow(new Date('2030-11-09T20:00:00Z'), { windowStartHour: 0, windowEndHour: 24, tz: 'Asia/Jakarta' })).toBe(true)
   })
 })
 
@@ -125,7 +125,7 @@ beforeEach(async () => {
 
 describe('throttled sending', () => {
   it('respects the per-minute cap, sends everyone exactly once and finishes', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(12)
     const mail = new FakeMail()
     const w = makeWorker(mail, { perMinute: 5 })
@@ -149,7 +149,7 @@ describe('throttled sending', () => {
   })
 
   it('respects the per-day cap and continues the next local day', async () => {
-    at('2026-11-09T03:00:00Z') // 10:00 Jakarta
+    at('2030-11-09T03:00:00Z') // 10:00 Jakarta
     const id = await startedBroadcast(10)
     const mail = new FakeMail()
     const w = makeWorker(mail, { perMinute: 5, perDay: 7 })
@@ -161,27 +161,27 @@ describe('throttled sending', () => {
     advance(3600 * 5) // 15:00 Jakarta, same local day
     expect((await w.tick()).sent).toBe(0)
     expect((await statusCounts(id)).counts.pending).toBe(3)
-    at('2026-11-10T03:00:00Z') // next day
+    at('2030-11-10T03:00:00Z') // next day
     expect((await w.tick()).sent).toBe(3)
     expect((await statusCounts(id)).status).toBe('done')
     // The day is the Jakarta day: 18:00Z is already tomorrow there
   })
 
   it('does not send outside the send window', async () => {
-    at('2026-11-09T14:00:00Z') // 21:00 Jakarta
+    at('2030-11-09T14:00:00Z') // 21:00 Jakarta
     const id = await startedBroadcast(3)
     const mail = new FakeMail()
     const w = new BroadcastWorker({ db: env.db, mail, clock, config: { ...env.config, BROADCAST_PER_MINUTE: 10, BROADCAST_PER_DAY: 100, BROADCAST_WINDOW_START_HOUR: 9, BROADCAST_WINDOW_END_HOUR: 17, BROADCAST_TZ: 'Asia/Jakarta' } })
     const t = await w.tick()
     expect(t).toMatchObject({ sent: 0, reason: 'outside_window' })
     expect(mail.sent).toHaveLength(0)
-    at('2026-11-10T03:00:00Z') // 10:00 next day
+    at('2030-11-10T03:00:00Z') // 10:00 next day
     expect((await w.tick()).sent).toBe(3)
     expect((await statusCounts(id)).status).toBe('done')
   })
 
   it('fills merge fields, adds the footer and one-click unsubscribe headers', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     await startedBroadcast(1, { tag: 'merge' })
     const mail = new FakeMail()
     await makeWorker(mail).tick()
@@ -195,7 +195,7 @@ describe('throttled sending', () => {
   })
 
   it('omits the footer when switched off but still sends the unsubscribe header', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     await startedBroadcast(1, { footer: false })
     const mail = new FakeMail()
     await makeWorker(mail).tick()
@@ -206,7 +206,7 @@ describe('throttled sending', () => {
 
 describe('retries and errors', () => {
   it('retries a temporary failure with exponential backoff and records the error', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(2)
     const mail = new FakeMail()
     const w = makeWorker(mail, { perMinute: 10 })
@@ -238,7 +238,7 @@ describe('retries and errors', () => {
   })
 
   it('gives up after the max attempts and keeps the last error per recipient', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(2)
     const mail = new FakeMail()
     const w = makeWorker(mail, { perMinute: 10 })
@@ -264,7 +264,7 @@ describe('retries and errors', () => {
   })
 
   it('fails a permanent error at once without retrying', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(2)
     const mail = new FakeMail()
     mail.script = (msg) => (msg.to.includes('-0@') ? new MailError('550 no such mailbox', false) : undefined)
@@ -276,7 +276,7 @@ describe('retries and errors', () => {
 
 describe('idempotency and restarts', () => {
   it('two workers ticking at the same moment never send the same recipient twice and never exceed the cap', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(14)
     const mail = new FakeMail()
     const a = makeWorker(mail, { perMinute: 6 })
@@ -295,7 +295,7 @@ describe('idempotency and restarts', () => {
   })
 
   it('a restart (fresh worker, same database) continues without resending', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(8)
     const mail = new FakeMail()
     await makeWorker(mail, { perMinute: 5 }).tick()
@@ -309,7 +309,7 @@ describe('idempotency and restarts', () => {
   })
 
   it('a crash mid-send leaves "sending" rows that are never auto-resent; they count against the budget until recovered', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(4)
     const [victim] = await rows(id)
     // simulate: claimed, provider may or may not have delivered, process died
@@ -329,7 +329,7 @@ describe('idempotency and restarts', () => {
   })
 
   it('stop() lets the in-flight tick finish', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     await startedBroadcast(2)
     const mail = new FakeMail()
     const w = makeWorker(mail, { perMinute: 5 })
@@ -344,7 +344,7 @@ describe('idempotency and restarts', () => {
 
 describe('pause, resume, cancel', () => {
   it('pause stops sending, resume continues, cancel drops what is left', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(9)
     const mail = new FakeMail()
     const w = makeWorker(mail, { perMinute: 3 })
@@ -370,7 +370,7 @@ describe('pause, resume, cancel', () => {
   })
 
   it('a message claimed just before a pause goes back to pending, not lost and not sent', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(2)
     const mail = new FakeMail()
     const w = makeWorker(mail, { perMinute: 5 })
@@ -403,7 +403,7 @@ describe('audience, suppression and unsubscribe', () => {
   })
 
   it('one-click unsubscribe: GET is harmless, POST suppresses, drops queued mail and flags the lead', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(3)
     const target = (await rows(id))[0]
     const token = signUnsubscribeToken(env.config.UNSUBSCRIBE_SECRET, { email: target?.email ?? '', broadcastId: id })
@@ -441,7 +441,7 @@ describe('audience, suppression and unsubscribe', () => {
   })
 
   it('suppressing an address mid-flight stops its queued mail (checked again right before sending)', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(2)
     const target = (await rows(id))[0]
     await env.db.insert(emailSuppressions).values({ email: target?.email ?? '', reason: 'manual' })
@@ -454,7 +454,7 @@ describe('audience, suppression and unsubscribe', () => {
 
 describe('broadcast API rules', () => {
   it('cannot be started twice, edited after start, and test mails only go to yourself', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(1)
     expect((await json(env, 'POST', `/broadcasts/${id}/start`, mkt)).status).toBe(409)
     expect((await json(env, 'PATCH', `/broadcasts/${id}`, mkt, { name: 'x' })).status).toBe(409)
@@ -483,7 +483,7 @@ describe('broadcast API rules', () => {
   })
 
   it('lists recipients with their error and supports status filter', async () => {
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const id = await startedBroadcast(3)
     const mail = new FakeMail()
     mail.script = (m) => (m.to.includes('-2@') ? new MailError('550 nope', false) : undefined)
@@ -508,7 +508,7 @@ describe('broadcast API rules', () => {
     expect(started.body.daysRemainingAtDailyCap).toBe(Math.ceil(4300 / env.config.BROADCAST_PER_DAY))
     // send a full minute's worth with a big cap to prove the claim query is fine at this size
     const mail = new FakeMail()
-    at('2026-11-09T03:00:00Z')
+    at('2030-11-09T03:00:00Z')
     const t = await makeWorker(mail, { perMinute: 500, perDay: 5000 }).tick()
     expect(t.sent).toBe(500)
     expect(unique(mail.sent.map((m) => m.to))).toBe(true)

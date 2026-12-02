@@ -38,6 +38,7 @@ export class SmtpMailProvider implements MailProvider {
         text: msg.text,
         html: msg.html,
         headers: msg.headers,
+        attachments: msg.attachments?.map((a) => ({ filename: a.name, content: a.content, contentType: a.contentType })),
         // Deterministic Message-ID: a duplicate delivery is detectable by the receiving side.
         messageId: msg.idempotencyKey ? `<${msg.idempotencyKey}@${domain}>` : undefined,
       })

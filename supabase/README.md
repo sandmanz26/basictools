@@ -88,3 +88,13 @@ Open `http://localhost:3000/docs` for the API docs and `/readyz` to confirm the 
 - **Do not** put the `service_role` key or the database password in the web app. The SPA only needs the API URL.
 - Candidate, salary and finance data is personal data: pick the Supabase region deliberately and review your data-retention policy.
 - For the 4,300-person broadcast, use the server worker (`WORKER_ENABLED=true`, `BROADCAST_PER_DAY` caps) rather than sending from the browser.
+
+## Updating a database that already exists
+
+`00_schema.sql` is only for an **empty** project. Production was created from it, so later changes ship as small incremental scripts (the Drizzle migration table does not exist there, so do not run `npm run db:migrate` against it):
+
+| Script | What it adds | Run |
+| --- | --- | --- |
+| `05_round3_incremental.sql` | `email_attachments` table, website + logo on the invoice template, `schedules.bank_id`, unique Outlook id per project meeting, sent-history index, RLS on every table | Once (safe to repeat), no password inside |
+
+After a schema change: add a Drizzle migration (`npm run db:generate` in `server/`), run `bash supabase/build-schema.sh` for a fresh `00_schema.sql`, and write a matching incremental script like `05`.

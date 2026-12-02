@@ -54,6 +54,17 @@ export class GraphMailProvider implements MailProvider {
           internetMessageHeaders: Object.entries(msg.headers ?? {})
             .filter(([k]) => k.toLowerCase().startsWith('x-'))
             .map(([name, value]) => ({ name, value })),
+          // Inline fileAttachment: Graph's request limit is about 4 MB, hence the 3 MB cap per email upstream.
+          ...(msg.attachments?.length
+            ? {
+                attachments: msg.attachments.map((a) => ({
+                  '@odata.type': '#microsoft.graph.fileAttachment',
+                  name: a.name,
+                  contentType: a.contentType,
+                  contentBytes: a.content.toString('base64'),
+                })),
+              }
+            : {}),
         },
         saveToSentItems: false,
       }),

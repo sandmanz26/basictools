@@ -131,7 +131,11 @@ CSV parsing and export, ICS export, column preferences, drafts.
 - **Rollout**: ship behind `VITE_API_URL` in a preview deployment first, create the admin with the seed, invite users
   through the register flow, then switch production and remove demo mode.
 
-## 6. Added after the first backend: data the API does not model yet
+## 6. Client features added after the first backend (API now exists, web not wired yet)
+
+> **Update 2026-12-02:** the server now has migration `0003` and endpoints for everything in this table: bank accounts, billing template + logo, invoice payments, currencies, file refs, project meetings, meeting follow-ups, email attachments (stored in Postgres, 3 MB), broadcast attachments and the sent-history list + CSV. See `docs/API.md`. The SPA still uses its browser store for these: wire them module by module. Notes: API money is in normal units (see `docs/API.md` "Money and currencies"); bank account ids are server UUIDs (the web's nanoid ids must be replaced); attachments are uploaded as base64 JSON to `/email-attachments` and referenced by id.
+
+Original gap list:
 
 > **Update 2026-11-27:** the *schema* for everything in this table now exists (migration `server/drizzle/0002_client_feedback_round2.sql`: `currency`, `bank_accounts`, `invoice_payments`, `file_refs`, `project_meetings`, `meeting_followups`, attachment columns, 3-value project phase with a data fix). The *API endpoints and zod schemas* for them are still to do, and so is object storage for email attachments and the logo.
 

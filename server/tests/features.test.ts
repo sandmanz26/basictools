@@ -68,19 +68,19 @@ describe('per-broadcast limits and one-off email', () => {
     expect((await json(env, 'POST', '/broadcasts', mkt, { name: 'x', subject: 's', body: 'b', windowStart: 9 })).status).toBe(400)
     await json(env, 'POST', `/broadcasts/${b.body.id}/start`, mkt)
     const mail = new Fake()
-    let now = new Date('2026-11-09T14:00:00Z') // 21:00 Jakarta: closed
+    let now = new Date('2030-11-09T14:00:00Z') // 21:00 Jakarta: closed
     const w = new BroadcastWorker({ db: env.db, mail, clock: () => now, config: { ...env.config, BROADCAST_PER_MINUTE: 10, BROADCAST_PER_DAY: 100 } })
     expect((await w.tick()).reason).toBe('outside_window')
-    now = new Date('2026-11-10T03:00:00Z')
+    now = new Date('2030-11-10T03:00:00Z')
     expect((await w.tick()).sent).toBe(4)
     now = new Date(now.getTime() + 120_000)
     expect((await w.tick()).sent).toBe(0) // own daily cap reached
-    now = new Date('2026-11-11T03:00:00Z')
+    now = new Date('2030-11-11T03:00:00Z')
     expect((await w.tick()).sent).toBe(2)
 
     // pause with resumeAt resumes by itself
-    await env.db.update(broadcasts).set({ status: 'paused', resumeAt: '2026-11-11T05:00:00.000Z', pausedReason: 'test' }).where(eq(broadcasts.id, b.body.id))
-    now = new Date('2026-11-11T06:00:00Z')
+    await env.db.update(broadcasts).set({ status: 'paused', resumeAt: '2030-11-11T05:00:00.000Z', pausedReason: 'test' }).where(eq(broadcasts.id, b.body.id))
+    now = new Date('2030-11-11T06:00:00Z')
     await w.tick()
     const [row] = await env.db.select().from(broadcasts).where(eq(broadcasts.id, b.body.id))
     expect(row?.status).toBe('done')

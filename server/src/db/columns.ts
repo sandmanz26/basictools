@@ -9,3 +9,10 @@ export const isoTimestamp = customType<{ data: string; driverData: string | Date
   fromDriver: (v) => (v instanceof Date ? v : new Date(v)).toISOString(),
   toDriver: (v) => v,
 })
+
+/** bytea exposed to the app as a Buffer (node-postgres returns Buffer; PGlite returns Uint8Array, normalised here). */
+export const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
+  dataType: () => 'bytea',
+  fromDriver: (v) => (Buffer.isBuffer(v) ? v : Buffer.from(v)),
+  toDriver: (v) => v,
+})

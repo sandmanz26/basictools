@@ -10,7 +10,7 @@ export class ConsoleMailProvider implements MailProvider {
   async send(msg: MailMessage): Promise<MailResult> {
     this.outbox.push(msg)
     if (!this.quiet) {
-      console.log(`\n--- mail (console provider) ---\nTo: ${msg.to}\nSubject: ${msg.subject}\n\n${msg.text}\n-------------------------------\n`)
+      console.log(`\n--- mail (console provider) ---\nTo: ${msg.to}\nSubject: ${msg.subject}\n${msg.attachments?.length ? `Attachments: ${msg.attachments.map((a) => `${a.name} (${a.content.length} bytes)`).join(', ')}\n` : ''}\n${msg.text}\n-------------------------------\n`)
     }
     return { messageId: `console-${this.outbox.length}` }
   }

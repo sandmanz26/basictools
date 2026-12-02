@@ -18,7 +18,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core'
-import { isoTimestamp } from './columns.js'
+import { bytea, isoTimestamp } from './columns.js'
 import type {
   PmFeatureFlags,
   ProjectInfo,
@@ -414,7 +414,7 @@ export const invoices = pgTable(
     scheduleKey: varchar('schedule_key', { length: 80 }),
     period: varchar('period', { length: 80 }).notNull().default(''),
     /** ISO 4217 code. Money columns hold the smallest unit (IDR rupiah, USD cents). */
-    currency: varchar('currency', { length: 3 }).notNull().default('IDR'),
+    currency: varchar('currency', { length: 3 }).$type<'IDR' | 'USD' | 'JPY'>().notNull().default('IDR'),
     /** Which of our bank accounts the client pays into. */
     bankId: uuid('bank_id').references((): AnyPgColumn => bankAccounts.id, { onDelete: 'set null' }),
     ...timestamps(),
@@ -464,6 +464,9 @@ export const billingProfile = pgTable(
     footer: text('footer').notNull().default(''),
     signerName: varchar('signer_name', { length: 200 }).notNull().default(''),
     signerTitle: varchar('signer_title', { length: 200 }).notNull().default(''),
+    website: varchar('website', { length: 200 }).notNull().default(''),
+    /** Logo as a small data URL (png/jpeg/webp, at most ~300 KB decoded). logo_path above is unused. */
+    logoData: text('logo_data').notNull().default(''),
     ...timestamps(),
   },
   (t) => [check('billing_profile_singleton', sql`${t.id} = 1`)],
@@ -491,9 +494,11 @@ export const schedules = pgTable(
     active: boolean('active').notNull().default(true),
     template: jsonb('template').$type<ScheduleTemplate>(),
     autoDraft: boolean('auto_draft').notNull().default(true),
-    currency: varchar('currency', { length: 3 }).notNull().default('IDR'),
+    currency: varchar('currency', { length: 3 }).$type<'IDR' | 'USD' | 'JPY'>().notNull().default('IDR'),
     /** Vendor bank details for payables: { bank, number, holder, swift? }. */
     payTo: jsonb('pay_to').$type<Record<string, string>>(),
+    /** Receivable: our bank account the client should pay into. */
+    bankId: uuid('bank_id').references((): AnyPgColumn => bankAccounts.id, { onDelete: 'set null' }),
     ...timestamps(),
   },
   (t) => [
@@ -597,7 +602,7 @@ export const broadcasts = pgTable(
     dailyCap: integer('daily_cap'),
     windowStart: integer('window_start'),
     windowEnd: integer('window_end'),
-    /** [{ path, name, size, type }] files in object storage, attached to every message. */
+    /** [{ path, name, size, type }] attached to every message. `path` is the id of the row in email_attachments (bytes live in Postgres). */
     attachments: jsonb('attachments').$type<Array<{ path: string; name: string; size: number; type: string }>>().notNull().default([]),
     pausedReason: text('paused_reason').notNull().default(''),
     /** A paused broadcast continues by itself from this moment. */
@@ -665,8 +670,20 @@ export const sentEmails = pgTable(
     sentAt: isoTimestamp('sent_at').notNull().default(sql`now()`),
     createdAt: createdAt(),
   },
-  (t) => [index('sent_emails_lead_idx').on(t.leadId, t.sentAt)],
+  (t) => [index('sent_emails_lead_idx').on(t.leadId, t.sentAt), index('sent_emails_sent_at_idx').on(t.sentAt)],
 )
+
+/** Files attached to outgoing email. No object storage on Vercel, so the bytes live here (max 3 MB each, enforced by the API). */
+export const emailAttachments = pgTable('email_attachments', {
+  id: id(),
+  name: varchar('name', { length: 255 }).notNull(),
+  contentType: varchar('content_type', { length: 120 }).notNull(),
+  size: integer('size').notNull(),
+  data: bytea('data').notNull(),
+  sha256: varchar('sha256', { length: 64 }).notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+})
 
 // ---------- Added for client feedback round 2 (currencies, banks, payments, files, meetings) ----------
 export const fileOwner = pgEnum('file_owner', ['project', 'invoice', 'schedule', 'schedule_event'])
@@ -678,7 +695,7 @@ export const bankAccounts = pgTable('bank_accounts', {
   bank: varchar('bank', { length: 120 }).notNull(),
   number: varchar('number', { length: 60 }).notNull(),
   holder: varchar('holder', { length: 200 }).notNull().default(''),
-  currency: varchar('currency', { length: 3 }).notNull().default('IDR'),
+  currency: varchar('currency', { length: 3 }).$type<'IDR' | 'USD' | 'JPY'>().notNull().default('IDR'),
   swift: varchar('swift', { length: 20 }).notNull().default(''),
   branch: varchar('branch', { length: 200 }).notNull().default(''),
   ...timestamps(),
@@ -741,7 +758,11 @@ export const projectMeetings = pgTable(
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps(),
   },
-  (t) => [index('project_meetings_project_idx').on(t.projectId, t.date)],
+  (t) => [
+    index('project_meetings_project_idx').on(t.projectId, t.date),
+    // One Outlook event can be attached to a project once (the API answers 409 first; this is the race-proof backstop).
+    uniqueIndex('project_meetings_outlook_uq').on(t.projectId, t.outlookId).where(sql`${t.outlookId} <> ''`),
+  ],
 )
 
 /** Follow-up state of an Outlook meeting (done / skipped), per user. */

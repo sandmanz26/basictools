@@ -2,7 +2,8 @@ import { and, asc, count, eq, inArray, lt, lte, sql } from 'drizzle-orm'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
 import { broadcastRecipients, broadcasts, emailSuppressions } from '../db/schema.js'
-import { MailError, type MailProvider } from '../mail/provider.js'
+import { MailError, type MailAttachment, type MailProvider } from '../mail/provider.js'
+import { loadMailAttachments, MissingAttachmentError } from '../modules/email-attachments/service.js'
 import { renderBroadcast } from '../modules/broadcasts/render.js'
 import { backoffSeconds, inSendWindow, sendBudget, type SendCaps } from './throttle.js'
 
@@ -128,8 +129,10 @@ export class BroadcastWorker {
     if (claimed.length === 0) {
       result.reason = windowClosed ? 'outside_window' : 'budget_exhausted'
     } else {
+      // Load each broadcast's files once for the whole batch, not once per recipient.
+      const files = await this.loadFiles([...new Set(claimed.map((r) => r.broadcastId))])
       for (const row of claimed) {
-        const outcome = await this.deliver(row, now)
+        const outcome = await this.deliver(row, now, files.get(row.broadcastId) ?? [])
         result[outcome]++
       }
     }
@@ -229,9 +232,26 @@ export class BroadcastWorker {
     })
   }
 
+  /** Bytes of every attachment of the given broadcasts. A file that is gone yields { missing: name } for that broadcast. */
+  private async loadFiles(broadcastIds: string[]): Promise<Map<string, MailAttachment[] | { missing: string }>> {
+    const out = new Map<string, MailAttachment[] | { missing: string }>()
+    const rows = await this.o.db.select({ id: broadcasts.id, attachments: broadcasts.attachments }).from(broadcasts).where(inArray(broadcasts.id, broadcastIds))
+    for (const b of rows) {
+      if (b.attachments.length === 0) continue
+      try {
+        out.set(b.id, await loadMailAttachments(this.o.db, b.attachments))
+      } catch (err) {
+        if (!(err instanceof MissingAttachmentError)) throw err
+        out.set(b.id, { missing: err.attachmentName })
+      }
+    }
+    return out
+  }
+
   private async deliver(
     row: { id: string; broadcastId: string; email: string; merge: Record<string, string>; attempts: number; subject: string; body: string; footer: boolean },
     now: Date,
+    attachments: MailAttachment[] | { missing: string },
   ): Promise<'sent' | 'retried' | 'failed' | 'skipped'> {
     const { db, mail, config } = this.o
     const settle = async (set: Partial<typeof broadcastRecipients.$inferInsert>) => {
@@ -255,9 +275,19 @@ export class BroadcastWorker {
       return 'skipped'
     }
 
+    if (!Array.isArray(attachments)) {
+      // Never send the mail without its file. Give the slot back and stop the broadcast until a human fixes it.
+      await settle({ status: 'pending', attempts: Math.max(0, row.attempts - 1) })
+      await db
+        .update(broadcasts)
+        .set({ status: 'paused', resumeAt: null, pausedReason: `Attachment "${attachments.missing}" is missing from storage, so nothing was sent without it. Cancel this broadcast and create it again with the file.`.slice(0, 300) })
+        .where(and(eq(broadcasts.id, row.broadcastId), eq(broadcasts.status, 'running')))
+      return 'skipped'
+    }
+
     try {
       const msg = renderBroadcast({ subject: row.subject, body: row.body, footer: row.footer }, row, config)
-      const res = await mail.send({ ...msg, idempotencyKey: row.id })
+      const res = await mail.send({ ...msg, idempotencyKey: row.id, ...(attachments.length ? { attachments } : {}) })
       await settle({ status: 'sent', sentAt: this.clock().toISOString(), providerMessageId: res.messageId.slice(0, 300), error: '' })
       return 'sent'
     } catch (err) {

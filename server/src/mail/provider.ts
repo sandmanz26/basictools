@@ -1,3 +1,10 @@
+/** A file sent with the message. `content` is the raw bytes (never logged). */
+export interface MailAttachment {
+  name: string
+  contentType: string
+  content: Buffer
+}
+
 export interface MailMessage {
   to: string
   subject: string
@@ -10,6 +17,7 @@ export interface MailMessage {
    * Message-ID so a duplicate attempt is recognisable downstream.
    */
   idempotencyKey?: string
+  attachments?: MailAttachment[]
 }
 
 export interface MailResult {

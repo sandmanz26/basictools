@@ -27,5 +27,5 @@ export function createMailProvider(config: Config): MailProvider {
   }
 }
 
-export type { MailProvider, MailMessage, MailResult } from './provider.js'
+export type { MailProvider, MailMessage, MailResult, MailAttachment } from './provider.js'
 export { MailError } from './provider.js'

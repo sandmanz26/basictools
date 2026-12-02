@@ -10,7 +10,8 @@ import { likePattern, listOf, offsetOf } from '../../lib/pagination.js'
 import { idParam, okBody } from '../../lib/schemas.js'
 import { auth, guard, guardAny } from '../../plugins/authz.js'
 import { statusListSchema } from './schemas.js'
-import { projectCreate, projectListQuery, projectOut, projectUpdate, stageRemoveQuery } from './schemas.js'
+import { projectCreate, projectDetailOut, projectListQuery, projectOut, projectUpdate, stageRemoveQuery } from './schemas.js'
+import { attachmentsOf, purgeProjectRefs } from '../file-refs/service.js'
 
 export const projectRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app.ctx
@@ -34,7 +35,10 @@ export const projectRoutes: FastifyPluginAsyncZod = async (app) => {
     return { data, meta: { page, pageSize, total } }
   })
 
-  app.get('/projects/:id', { onRequest: guardAny('module.hr', 'module.pm'), schema: { tags, summary: 'Get a project', params: idParam, response: { 200: projectOut } } }, async (req) => getProject(req.params.id))
+  app.get('/projects/:id', { onRequest: guardAny('module.hr', 'module.pm'), schema: { tags, summary: 'Get a project (with its document links as files)', params: idParam, response: { 200: projectDetailOut } } }, async (req) => {
+    const p = await getProject(req.params.id)
+    return { ...p, files: (await attachmentsOf(db, 'project', [p.id])).get(p.id) ?? [] }
+  })
 
   app.post('/projects', { onRequest: guard('projects.manage'), schema: { tags, summary: 'Create a project', body: projectCreate, response: { 201: projectOut } } }, async (req, reply) => {
     const b = req.body
@@ -84,7 +88,10 @@ export const projectRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/projects/:id', { onRequest: guard('projects.manage'), schema: { tags, summary: 'Delete a project and everything in it (prefer archiving)', params: idParam, response: { 200: okBody } } }, async (req) => {
     const p = await getProject(req.params.id)
-    await db.delete(projects).where(eq(projects.id, p.id))
+    await db.transaction(async (tx) => {
+      await purgeProjectRefs(tx, p.id) // links have no FK to their owner, so clear them before the cascade
+      await tx.delete(projects).where(eq(projects.id, p.id))
+    })
     await audit(db, req, { action: 'project.delete', entity: 'project', entityId: p.id, meta: { name: p.name } })
     return { ok: true as const }
   })
