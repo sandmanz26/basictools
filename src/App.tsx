@@ -38,6 +38,7 @@ const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
 import { useAuth, useSessionUser } from '@/auth'
 import { useStore, useCan } from '@/store'
 import { Locked } from '@/components/Locked'
+import { NoProject } from '@/components/NoProject'
 import { canOpen, homeFor } from '@/lib/access'
 import type { PmFeature } from '@/types'
 
@@ -57,8 +58,14 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 function Gate({ children }: { children: React.ReactNode }) {
   const can = useCan()
   const { pathname } = useLocation()
-  return canOpen(can, pathname) ? <>{children}</> : <Locked />
+  const noProjects = useStore((st) => st.projects.length === 0)
+  if (!canOpen(can, pathname)) return <Locked />
+  return noProjects && needsProject(pathname) ? <NoProject /> : <>{children}</>
 }
+
+/** Pages that work on the selected project. The project list, billing and the talent pool do not. */
+const needsProject = (path: string) =>
+  (path === '/hr' || path.startsWith('/hr/') ? path !== '/hr/talent' : path.startsWith('/pm/') && path !== '/pm/billing')
 
 /** Land on the first page the role may open. */
 function Home() {
