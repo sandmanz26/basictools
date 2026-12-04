@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { appStorage } from '@/lib/safeStorage'
+import { forgetMicrosoft } from '@/lib/microsoft'
 import { nanoid } from 'nanoid'
 import type {
   Broadcast, MeetingFollowup, ProjectMeeting, Payment, BankAccount,
@@ -73,7 +74,10 @@ interface State {
   broadcasts: Broadcast[]
   meetingFollowups: Record<string, MeetingFollowup>
   projectMeetings: ProjectMeeting[]
+  /** The signed-in person's Microsoft settings (working copy of msConfigs[currentUserId]). */
   msConfig: MsConfig
+  /** Microsoft settings per account, keyed by user id. */
+  msConfigs: Record<string, MsConfig>
   currentUserId: string
   activeProjectId: string
 
@@ -153,6 +157,7 @@ interface State {
   updateRole: (id: string, patch: Partial<Role>) => void
   togglePermission: (roleId: string, p: Permission) => void
   addRole: (name: string) => void
+  deleteRole: (id: string) => void
   updateUser: (id: string, patch: Partial<User>) => void
   addUser: (u: User) => void
   deleteUser: (id: string) => void
@@ -241,10 +246,15 @@ const seed = () => ({
   broadcasts: [] as Broadcast[],
   meetingFollowups: {} as Record<string, MeetingFollowup>,
   projectMeetings: demo(DEMO_MEETINGS, []),
-  msConfig: { clientId: (import.meta.env.VITE_MS_CLIENT_ID as string | undefined) ?? '', tenant: (import.meta.env.VITE_MS_TENANT as string | undefined) ?? 'common' },
+  msConfig: defaultMsConfig(),
   currentUserId: 'u1',
   activeProjectId: 'p1',
 })
+
+/** Starting Microsoft settings for an account that has none yet (build-time presets, if any). */
+export function defaultMsConfig(): MsConfig {
+  return { clientId: (import.meta.env.VITE_MS_CLIENT_ID as string | undefined) ?? '', tenant: (import.meta.env.VITE_MS_TENANT as string | undefined) ?? 'common' }
+}
 
 /** Ids are UUIDs when the API is on (the server keeps the id the browser made), short random ids in demo mode. */
 const mkId = (prefix: string) => (API_ON ? newId() : prefix + nanoid(6))
@@ -487,7 +497,14 @@ export const useStore = create<State>()(
       addProjectMeeting: (m) => set((s) => ({ projectMeetings: [m, ...s.projectMeetings] })),
       updateProjectMeeting: (id, patch) => set((s) => ({ projectMeetings: s.projectMeetings.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
       deleteProjectMeeting: (id) => set((s) => ({ projectMeetings: s.projectMeetings.filter((x) => x.id !== id) })),
-      setMsConfig: (patch) => set((s) => ({ msConfig: { ...s.msConfig, ...patch } })),
+      msConfigs: {},
+      setMsConfig: (patch) => {
+        set((s) => {
+          const msConfig = { ...s.msConfig, ...patch }
+          return { msConfig, msConfigs: { ...s.msConfigs, [s.currentUserId]: msConfig } }
+        })
+        msConfigSaved(get().msConfig)
+      },
 
       setUser: (id) => set({ currentUserId: id }),
       setProject: (id) => set({ activeProjectId: id }),
@@ -849,6 +866,8 @@ export const useStore = create<State>()(
             { id: 'r-' + nanoid(5), name, description: '', permissions: Object.fromEntries(Object.keys(s.roles[0].permissions).map((k) => [k, false])) as Role['permissions'] },
           ],
         })),
+      // Built-in roles and roles still in use are kept.
+      deleteRole: (id) => set((s) => (ROLES.some((r) => r.id === id) || s.users.some((u) => u.roleId === id) ? {} : { roles: s.roles.filter((r) => r.id !== id) })),
       addUser: (u) => set((s) => ({ users: [...s.users, u] })),
       // Never remove the signed-in user or the last active admin; either would lock everybody out.
       deleteUser: (id) =>
@@ -875,6 +894,25 @@ export const useStore = create<State>()(
     { name: 'hiring-pipeline-v8', storage: appStorage, version: 9, migrate: (persisted, version) => (version < 9 ? migrateV9(persisted) : persisted) as State },
   ),
 )
+
+// Microsoft settings belong to the signed-in account. When the account changes, load that person's own
+// settings and drop the previous person's Microsoft sign-in from this tab.
+let msSaveHook: (cfg: MsConfig) => void = () => {}
+/** Lets the API layer persist the signed-in user's Microsoft settings (set by src/api/account.ts). */
+export const onMsConfigSaved = (fn: (cfg: MsConfig) => void) => { msSaveHook = fn }
+function msConfigSaved(cfg: MsConfig) { msSaveHook(cfg) }
+{
+  const s = useStore.getState()
+  // One-time adoption: settings saved before they were per account belong to whoever is signed in now.
+  if (!s.msConfigs[s.currentUserId]) useStore.setState({ msConfigs: { ...s.msConfigs, [s.currentUserId]: s.msConfig } })
+  let lastUser = s.currentUserId
+  useStore.subscribe((st) => {
+    if (st.currentUserId === lastUser) return
+    lastUser = st.currentUserId
+    forgetMicrosoft()
+    useStore.setState({ msConfig: st.msConfigs[st.currentUserId] ?? defaultMsConfig() })
+  })
+}
 
 export function useCurrentUser() {
   const user = useStore((s) => s.users.find((u) => u.id === s.currentUserId)!)

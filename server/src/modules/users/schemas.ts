@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { PERMISSIONS } from '../../domain/permissions.js'
-import { isoTs } from '../../lib/schemas.js'
+import { emailField, isoTs } from '../../lib/schemas.js'
+import { newPassword } from '../auth/schemas.js'
 
 export const permissionMap = z.object(Object.fromEntries(PERMISSIONS.map((p) => [p, z.boolean()])) as Record<(typeof PERMISSIONS)[number], z.ZodBoolean>)
 
@@ -43,4 +44,16 @@ export const userListQuery = z.object({
 })
 export const approveBody = z.object({ roleId: z.uuid().optional() })
 export const roleBody = z.object({ roleId: z.uuid() })
+export const userCreate = z.object({
+  name: z.string().trim().min(1).max(200),
+  email: emailField,
+  password: newPassword,
+  roleId: z.uuid(),
+})
+/** Per-account Microsoft settings. Public identifiers only: never a secret or token. */
+export const msSettings = z.object({
+  clientId: z.string().trim().max(100).default(''),
+  tenant: z.string().trim().max(100).default(''),
+  sharepoint: z.object({ siteUrl: z.string().trim().max(500).default(''), folder: z.string().trim().max(200).default('') }).optional(),
+})
 export const userUpdate = z.object({ name: z.string().trim().min(1).max(200) })

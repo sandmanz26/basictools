@@ -671,3 +671,5 @@ ALTER TABLE "email_attachments" ADD CONSTRAINT "email_attachments_created_by_use
 ALTER TABLE "schedules" ADD CONSTRAINT "schedules_bank_id_bank_accounts_id_fk" FOREIGN KEY ("bank_id") REFERENCES "public"."bank_accounts"("id") ON DELETE set null ON UPDATE no action;
 CREATE UNIQUE INDEX "project_meetings_outlook_uq" ON "project_meetings" USING btree ("project_id","outlook_id") WHERE "project_meetings"."outlook_id" <> '';
 CREATE INDEX "sent_emails_sent_at_idx" ON "sent_emails" USING btree ("sent_at");
+-- ===== 0004_user_ms_settings.sql =====
+ALTER TABLE "users" ADD COLUMN "ms_settings" jsonb DEFAULT '{}'::jsonb NOT NULL;

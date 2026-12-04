@@ -13,7 +13,7 @@ export default function MktSettings() {
       <div className="mx-auto max-w-4xl space-y-5">
         <PageHeader title="Marketing settings" desc="Connect Microsoft for sending email and adjust the lead pipeline stages." />
 
-        <MicrosoftCard canEdit={canEdit} />
+        <MicrosoftCard canEdit />
 
         <Card title="Lead pipeline stages">
           {!canEdit && <div className="mb-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">Your role can’t change the stages.</div>}

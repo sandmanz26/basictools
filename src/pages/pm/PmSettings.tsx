@@ -150,7 +150,7 @@ export default function PmSettings() {
           </Card>
         )}
 
-        <MicrosoftCard canEdit={canEdit} />
+        <MicrosoftCard canEdit />
         <p className="text-xs text-muted-foreground">The Microsoft connection above is applied immediately because signing in needs the saved ID.</p>
 
         <SaveBar dirty={d.dirty} onSave={d.save} onDiscard={discard} />

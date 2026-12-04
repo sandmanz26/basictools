@@ -95,6 +95,8 @@ export const users = pgTable(
     lockedUntil: isoTimestamp('locked_until'),
     lastLoginAt: isoTimestamp('last_login_at'),
     passwordChangedAt: isoTimestamp('password_changed_at'),
+    /** This person's own Microsoft connection settings (Azure app id, tenant, SharePoint folder). No secrets. */
+    msSettings: jsonb('ms_settings').$type<Record<string, unknown>>().notNull().default({}),
     ...timestamps(),
   },
   (t) => [uniqueIndex('users_email_uq').on(t.email), index('users_status_idx').on(t.status), index('users_role_idx').on(t.roleId)],

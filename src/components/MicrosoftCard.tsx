@@ -64,7 +64,7 @@ export function MicrosoftCard({ canEdit }: { canEdit: boolean }) {
                 {custom && <Input className="mt-1.5" disabled={!canEdit} placeholder="Tenant ID" value={msConfig.tenant} onChange={(e) => setMsConfig({ tenant: e.target.value.trim() })} />}
               </Field>
             </div>
-            <p className="text-xs text-muted-foreground">Only the client ID is stored here (it is not a secret). Sign-in tokens stay in this browser tab’s session and are never saved with your data. You can also preset the ID with <code>VITE_MS_CLIENT_ID</code> at build time.</p>
+            <p className="text-xs text-muted-foreground">These settings are saved for your account only; each person connects their own Microsoft account. Only the client ID is stored (it is not a secret). Sign-in tokens stay in this browser tab’s session and are never saved with your data. You can also preset the ID with <code>VITE_MS_CLIENT_ID</code> at build time.</p>
 
             <div className="space-y-2 rounded-lg border p-3">
               <div className="text-sm font-semibold">SharePoint documents</div>

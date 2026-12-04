@@ -30,6 +30,14 @@ async function getApp(cfg: MsConfig) {
   return app
 }
 
+/** Drop this tab's Microsoft sign-in (used when the app user changes, so the next person never inherits it). */
+export function forgetMicrosoft() {
+  cached = null
+  try {
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith('msal.') || k.includes('login.windows.net') || k.includes('login.microsoftonline.com')) sessionStorage.removeItem(k)
+  } catch { /* storage blocked: nothing cached either */ }
+}
+
 export async function currentAccount(cfg: MsConfig): Promise<AccountInfo | null> {
   if (!cfg.clientId) return null
   const app = await getApp(cfg)

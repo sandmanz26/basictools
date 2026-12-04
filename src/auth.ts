@@ -3,7 +3,10 @@ import { persist } from 'zustand/middleware'
 import { nanoid } from 'nanoid'
 import { clearDemoOnce, useStore } from '@/store'
 import { USERS } from '@/data/mock'
-import type { User } from '@/types'
+import type { Permission, User } from '@/types'
+import { loadMyMsConfig } from '@/api/account'
+import { forgetMicrosoft } from '@/lib/microsoft'
+import { PERMISSIONS } from '@/lib/constants'
 import { hydrateHr, clearHr } from '@/api/hydrate'
 import { reportSyncError } from '@/api/status'
 import { API_ON, ApiError, api, post, refreshSession, setAccessToken, setOnUnauthorized } from '@/api/client'
@@ -26,6 +29,8 @@ interface AuthState {
 
   login: (email: string, password: string, remember: boolean) => Promise<Result>
   register: (name: string, email: string, password: string) => Promise<Result>
+  /** Browser-only mode: an admin creates an active account with a starting password. */
+  createAccount: (name: string, email: string, password: string, roleId: string) => Promise<Result>
   logout: () => void
   changePassword: (current: string, next: string) => Promise<Result>
   requestReset: (email: string) => Promise<{ code?: string }>
@@ -36,13 +41,23 @@ const BAD = 'Incorrect email or password.'
 const bad = (error: string): Result => ({ ok: false, error })
 
 // ---- API mode (VITE_API_URL set): the server owns accounts, passwords and sessions ----
-interface ApiUser { id: string; name: string; email: string; roleKey: string; status: 'pending' | 'active' | 'disabled' }
+interface ApiUser { id: string; name: string; email: string; roleKey: string; status: 'pending' | 'active' | 'disabled'; permissions?: Permission[] }
 interface ApiSession { accessToken: string; user: ApiUser }
 const API_SESSION_MS = 365 * 24 * 60 * 60 * 1000 // the real expiry is the server's refresh cookie
 const fail = (e: unknown): Result => ({ ok: false, error: e instanceof ApiError ? e.message : 'Something went wrong. Try again.' })
 /** Put the signed-in API user into the store so permissions and "owner" fields keep working. Role ids are r-<roleKey>. */
 function adopt(u: ApiUser) {
   const user: User = { id: u.id, name: u.name, email: u.email, roleId: 'r-' + u.roleKey, status: u.status }
+  // The server is the source of truth for what this role may do (custom roles included).
+  if (u.permissions) {
+    const granted = new Set(u.permissions)
+    const permissions = Object.fromEntries(PERMISSIONS.map((p) => [p.id, granted.has(p.id)])) as Record<Permission, boolean>
+    useStore.setState((st) => {
+      const old = st.roles.find((r) => r.id === user.roleId)
+      const role = { id: user.roleId, name: old?.name ?? u.roleKey, description: old?.description ?? '', permissions }
+      return { roles: old ? st.roles.map((r) => (r.id === role.id ? role : r)) : [...st.roles, role] }
+    })
+  }
   useStore.setState((st) => ({ users: [...st.users.filter((x) => x.id !== user.id && normEmail(x.email) !== normEmail(user.email)), user], currentUserId: user.id }))
   return user
 }
@@ -65,6 +80,7 @@ export const useAuth = create<AuthState>()(
             clearHr() // never show a previous account's cached data
             clearDemoOnce()
             void hydrateHr().catch(reportSyncError)
+            void loadMyMsConfig().catch(reportSyncError)
             set({ session: { userId: user.id, expiresAt: Date.now() + API_SESSION_MS } })
             return { ok: true }
           } catch (e) { return fail(e) }
@@ -115,10 +131,27 @@ export const useAuth = create<AuthState>()(
         return { ok: true }
       },
 
+      createAccount: async (rawName, rawEmail, password, roleId) => {
+        await ready
+        const name = rawName.trim()
+        const email = normEmail(rawEmail)
+        if (!name) return bad('Enter a name.')
+        if (!validEmail(email)) return bad('Enter a valid email address.')
+        if (!passwordOk(password)) return bad('Password needs 8+ characters with a letter and a number.')
+        if (get().creds.some((c) => c.email === email) || useStore.getState().users.some((u) => normEmail(u.email) === email)) return bad('An account with this email already exists.')
+        const salt = randomHex()
+        const hash = await hashSecret(password, salt)
+        const user: User = { id: 'u-' + nanoid(6), name, email, roleId, status: 'active' }
+        useStore.getState().addUser(user)
+        set((s) => ({ creds: [...s.creds, { userId: user.id, email, salt, hash }] }))
+        return { ok: true }
+      },
+
       logout: () => {
         if (API_ON) void post('/auth/logout').catch(() => undefined)
         setAccessToken(null)
         if (API_ON) clearHr()
+        forgetMicrosoft() // the next person on this browser must sign in to Microsoft themselves
         set({ session: null })
       },
 
@@ -223,6 +256,7 @@ if (API_ON) {
       try { adopt(await api<ApiUser>('GET', '/auth/me')) } catch { return useAuth.setState({ session: null }) }
       clearDemoOnce()
       void hydrateHr().catch(reportSyncError)
+      void loadMyMsConfig().catch(reportSyncError)
     })
   }
 }

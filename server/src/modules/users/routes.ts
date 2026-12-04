@@ -7,9 +7,9 @@ import { audit } from '../../lib/audit.js'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js'
 import { likePattern, listOf, offsetOf } from '../../lib/pagination.js'
 import { idParam, okBody } from '../../lib/schemas.js'
-import { guard } from '../../plugins/authz.js'
+import { auth, authenticate, guard } from '../../plugins/authz.js'
 import { createAuthService } from '../auth/service.js'
-import { approveBody, roleBody, roleCreate, roleOut, roleUpdate, userListQuery, userOut, userUpdate } from './schemas.js'
+import { approveBody, msSettings, roleBody, roleCreate, roleOut, roleUpdate, userCreate, userListQuery, userOut, userUpdate } from './schemas.js'
 
 export const userRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app.ctx
@@ -44,6 +44,30 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
     const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(users).where(where)
     const data = await db.select(userCols).from(users).where(where).orderBy(desc(users.createdAt)).limit(pageSize).offset(offsetOf(req.query))
     return { data, meta: { page, pageSize, total } }
+  })
+
+  app.post('/users', { onRequest: admin, schema: { tags, summary: 'Create an active account with a starting password', body: userCreate, response: { 201: userOut } } }, async (req, reply) => {
+    await assertRole(req.body.roleId)
+    const passwordHash = await app.ctx.hasher.hash(req.body.password)
+    const [created] = await db
+      .insert(users)
+      .values({ name: req.body.name, email: req.body.email, passwordHash, roleId: req.body.roleId, status: 'active', passwordChangedAt: new Date().toISOString() })
+      .onConflictDoNothing({ target: users.email })
+      .returning({ id: users.id })
+    if (!created) throw conflict('An account with this email already exists.', 'EMAIL_TAKEN')
+    await audit(db, req, { action: 'user.create', entity: 'user', entityId: created.id, meta: { email: req.body.email, roleId: req.body.roleId } })
+    return reply.code(201).send(await getUser(created.id))
+  })
+
+  // ---------- my own Microsoft settings (any signed-in user) ----------
+  app.get('/me/microsoft', { onRequest: authenticate, schema: { tags, summary: 'My Microsoft connection settings', response: { 200: msSettings } } }, async (req) => {
+    const [u] = await db.select({ s: users.msSettings }).from(users).where(eq(users.id, auth(req).user.id)).limit(1)
+    return msSettings.parse(u?.s ?? {})
+  })
+
+  app.put('/me/microsoft', { onRequest: authenticate, schema: { tags, summary: 'Save my Microsoft connection settings', body: msSettings, response: { 200: msSettings } } }, async (req) => {
+    await db.update(users).set({ msSettings: req.body }).where(eq(users.id, auth(req).user.id))
+    return req.body
   })
 
   app.get('/users/:id', { onRequest: admin, schema: { tags, summary: 'Get a user', params: idParam, response: { 200: userOut } } }, async (req) => getUser(req.params.id))
