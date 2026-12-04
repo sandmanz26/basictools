@@ -256,6 +256,12 @@ export function defaultMsConfig(): MsConfig {
   return { clientId: (import.meta.env.VITE_MS_CLIENT_ID as string | undefined) ?? '', tenant: (import.meta.env.VITE_MS_TENANT as string | undefined) ?? 'common' }
 }
 
+/** Fill an empty client ID or tenant with the build-time presets, so setting VITE_MS_CLIENT_ID reaches everyone. */
+export function withMsDefaults(cfg?: Partial<MsConfig>): MsConfig {
+  const d = defaultMsConfig()
+  return { ...d, ...cfg, clientId: cfg?.clientId || d.clientId, tenant: cfg?.tenant || d.tenant }
+}
+
 /** Ids are UUIDs when the API is on (the server keeps the id the browser made), short random ids in demo mode. */
 const mkId = (prefix: string) => (API_ON ? newId() : prefix + nanoid(6))
 
@@ -905,12 +911,13 @@ function msConfigSaved(cfg: MsConfig) { msSaveHook(cfg) }
   const s = useStore.getState()
   // One-time adoption: settings saved before they were per account belong to whoever is signed in now.
   if (!s.msConfigs[s.currentUserId]) useStore.setState({ msConfigs: { ...s.msConfigs, [s.currentUserId]: s.msConfig } })
+  useStore.setState({ msConfig: withMsDefaults(useStore.getState().msConfig) })
   let lastUser = s.currentUserId
   useStore.subscribe((st) => {
     if (st.currentUserId === lastUser) return
     lastUser = st.currentUserId
     forgetMicrosoft()
-    useStore.setState({ msConfig: st.msConfigs[st.currentUserId] ?? defaultMsConfig() })
+    useStore.setState({ msConfig: withMsDefaults(st.msConfigs[st.currentUserId]) })
   })
 }
 

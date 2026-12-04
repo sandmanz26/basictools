@@ -1,7 +1,7 @@
 // Per-account data kept on the server: the signed-in person's Microsoft settings, plus the admin
 // screens for users and roles. Only used when VITE_API_URL is set.
 import type { MsConfig, Permission, Role } from '@/types'
-import { defaultMsConfig, onMsConfigSaved, useStore } from '@/store'
+import { onMsConfigSaved, useStore, withMsDefaults } from '@/store'
 import { api, get, post, put, API_ON } from './client'
 import { reportSyncError } from './status'
 
@@ -15,9 +15,10 @@ export async function loadMyMsConfig() {
   const local = s.msConfigs[s.currentUserId]
   if (isEmpty(server)) {
     if (local && !isEmpty(local)) await put('/me/microsoft', local)
+    useStore.setState({ msConfig: withMsDefaults(local) })
     return
   }
-  const cfg: MsConfig = { ...defaultMsConfig(), ...server, tenant: server.tenant || defaultMsConfig().tenant }
+  const cfg: MsConfig = withMsDefaults(server)
   useStore.setState({ msConfig: cfg, msConfigs: { ...s.msConfigs, [s.currentUserId]: cfg } })
 }
 
