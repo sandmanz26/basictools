@@ -52,7 +52,7 @@ export function MicrosoftGuide({ defaultOpen }: { defaultOpen?: boolean }) {
           <Step n={2} title="Create the app registration">
             <p>Left menu <Click>Entra ID</Click><Arrow /><Click>App registrations</Click><Arrow />top bar <Click>+ New registration</Click>. <span className="text-xs">(Older layout: <b>Identity <Arrow /> Applications <Arrow /> App registrations</b>.)</span></p>
             <ul className="list-disc space-y-1 pl-5">
-              <li><b>Name:</b> <Copyable text="HireFlow" /> (anything you like).</li>
+              <li><b>Name:</b> <Copyable text="Ainz Internal Tool" /> (anything you like).</li>
               <li><b>Supported account types:</b> choose <Click>Accounts in this organizational directory only</Click> if only your company will use it (recommended). Choose “…any organizational directory” if other companies’ accounts must sign in.</li>
               <li><b>Redirect URI:</b> open the dropdown <Click>Select a platform</Click> and pick <Click>Single-page application (SPA)</Click>, not “Web”. Paste: <Copyable text={origin} /></li>
               <li>Click <Click>Register</Click>.</li>
@@ -69,8 +69,8 @@ export function MicrosoftGuide({ defaultOpen }: { defaultOpen?: boolean }) {
             <p className="text-xs">The app sends email as the person who signs in. It cannot read an inbox unless you also add the optional permission below.</p>
             <p><b>Optional, only for “Microsoft test lab” (reading your inbox):</b> repeat the same steps and also tick <Copyable text="Mail.Read" /> (group <b>Mail</b>, Delegated). It is read-only and normally needs no admin. The first time you load the inbox, Microsoft shows a “Permissions requested” popup to accept. Skip it if you do not need that test.</p>
             <p><b>Optional, for “Meetings & follow-up” (reading your calendar):</b> also tick <Copyable text="Calendars.Read" /> (group <b>Calendars</b>, Delegated). Read-only, normally no admin needed; Microsoft shows a “Permissions requested” popup the first time you load meetings.</p>
-            <p><b>Optional, for scheduling meetings from a project:</b> tick <Copyable text="Calendars.ReadWrite" /> instead of Calendars.Read. It lets HireFlow create the Outlook event and send the invitations.</p>
-            <p><b>Optional, for project documents in SharePoint / OneDrive:</b> tick <Copyable text="Files.ReadWrite.All" /> (Delegated). Most companies need an admin to approve it. HireFlow only touches the folder you set in “SharePoint documents” above.</p>
+            <p><b>Optional, for scheduling meetings from a project:</b> tick <Copyable text="Calendars.ReadWrite" /> instead of Calendars.Read. It lets Ainz Internal Tool create the Outlook event and send the invitations.</p>
+            <p><b>Optional, for project documents in SharePoint / OneDrive:</b> tick <Copyable text="Files.ReadWrite.All" /> (Delegated). Most companies need an admin to approve it. Ainz Internal Tool only touches the folder you set in “SharePoint documents” above.</p>
           </Step>
 
           <Step n={5} title="Approve the permissions">
@@ -88,7 +88,7 @@ export function MicrosoftGuide({ defaultOpen }: { defaultOpen?: boolean }) {
 
           <Step n={8} title="If an admin must do it for you, send them this">
             <div className="rounded-lg border bg-background p-3 text-xs leading-relaxed">
-              Please register an app in Microsoft Entra (entra.microsoft.com <Arrow /> Entra ID <Arrow /> App registrations <Arrow /> New registration). Name “HireFlow”, single tenant, redirect URI platform <b>Single-page application</b> = <code>https://ainstooling.vercel.app</code> (also <code>{origin}</code> for testing). Under API permissions add Microsoft Graph <b>Delegated</b>: User.Read and Mail.Send, then “Grant admin consent”. Send me the <b>Application (client) ID</b> and <b>Directory (tenant) ID</b>. No client secret is needed.
+              Please register an app in Microsoft Entra (entra.microsoft.com <Arrow /> Entra ID <Arrow /> App registrations <Arrow /> New registration). Name “Ainz Internal Tool”, single tenant, redirect URI platform <b>Single-page application</b> = <code>https://ainstooling.vercel.app</code> (also <code>{origin}</code> for testing). Under API permissions add Microsoft Graph <b>Delegated</b>: User.Read and Mail.Send, then “Grant admin consent”. Send me the <b>Application (client) ID</b> and <b>Directory (tenant) ID</b>. No client secret is needed.
             </div>
           </Step>
         </ol>

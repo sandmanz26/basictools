@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
-import { FolderKanban } from 'lucide-react'
+import { BrandLogo, BRAND_NAME } from '@/components/brand/BrandLogo'
 
 export function AuthLayout({ title, desc, children, footer }: { title: string; desc?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   return (
     <div className="grid min-h-screen place-items-center bg-muted/40 px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex items-center justify-center gap-2.5">
-          <div className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground"><FolderKanban className="size-5" /></div>
-          <span className="text-lg font-semibold tracking-tight">HireFlow</span>
+          <div className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground"><BrandLogo className="size-5" /></div>
+          <span className="text-lg font-semibold tracking-tight">{BRAND_NAME}</span>
         </div>
         <div className="rounded-2xl border bg-background p-6 shadow-sm">
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>

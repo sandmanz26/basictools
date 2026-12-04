@@ -35,8 +35,8 @@ function BurstCard({ to }: { to: string }) {
   const [mode, setMode] = useState<'self' | 'people'>('self')
   const [count, setCount] = useState(10)
   const [people, setPeople] = useState('')
-  const [subject, setSubject] = useState('Test message from HireFlow')
-  const [message, setMessage] = useState('Hi,\n\nThis is a test message sent from HireFlow. No action is needed.\n\nThanks!')
+  const [subject, setSubject] = useState('Test message from Ainz Internal Tool')
+  const [message, setMessage] = useState('Hi,\n\nThis is a test message sent from Ainz Internal Tool. No action is needed.\n\nThanks!')
   const [parallel, setParallel] = useState('4')
   const [rows, setRows] = useState<BurstRow[]>([])
   const [running, setRunning] = useState(false)
@@ -51,7 +51,7 @@ function BurstCard({ to }: { to: string }) {
       const n = Math.min(Math.max(Math.round(count) || 1, 1), MAX_BATCH)
       setCount(n)
       const id = Date.now().toString(36)
-      items = Array.from({ length: n }, (_, i) => ({ to, subject: `HireFlow burst test ${id} (${i + 1}/${n})`, body: `Test message ${i + 1} of ${n} from HireFlow. Safe to delete.` }))
+      items = Array.from({ length: n }, (_, i) => ({ to, subject: `HireFlow burst test ${id} (${i + 1}/${n})`, body: `Test message ${i + 1} of ${n} from Ainz Internal Tool. Safe to delete.` }))
     } else {
       if (!parsed.valid.length || tooMany || parsed.invalid.length) return
       const list = parsed.valid.slice(0, 8).join('\n') + (parsed.valid.length > 8 ? `\n…and ${parsed.valid.length - 8} more` : '')

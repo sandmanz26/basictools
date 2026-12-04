@@ -16,6 +16,7 @@ import { NativeSelect } from '@/components/NativeSelect'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { Permission, PmFeature } from '@/types'
+import { BrandLogo, BRAND_NAME } from '@/components/brand/BrandLogo'
 
 interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; feature?: PmFeature | 'any' }
 interface Module {
@@ -121,9 +122,9 @@ export function AppShell() {
     <div className="flex h-screen bg-background text-foreground">
       {/* Layer 1: modules */}
       <aside className="flex w-14 shrink-0 flex-col items-center border-r bg-background py-3">
-        <RailTip label="HireFlow">
+        <RailTip label={BRAND_NAME}>
           <div className="mb-3 grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
-            <FolderKanban className="size-4" />
+            <BrandLogo className="size-4" />
           </div>
         </RailTip>
         <div className="mb-3 h-px w-6 bg-border" />

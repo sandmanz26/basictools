@@ -29,7 +29,7 @@ function rrule(s: Schedule): string {
  */
 export function schedulesToIcs(list: Schedule[], projects: Project[], firstOccurrence: (s: Schedule) => string): string {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HireFlow//Billing reminders//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Billing reminders']
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ainz Internal Tool//Billing reminders//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Billing reminders']
   for (const s of list.filter((x) => x.active)) {
     const start = firstDate(s, firstOccurrence(s))
     if (!start) continue

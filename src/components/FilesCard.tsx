@@ -130,7 +130,7 @@ export function FilesCard({ title = 'Files', files, onChange, categories, folder
           })}
         </ul>
       )}
-      <p className="text-[11px] text-muted-foreground">Only the name and link are saved in HireFlow. Access follows SharePoint’s own permissions. Uploads up to {MAX_UPLOAD_BYTES / 1024 / 1024} MB.</p>
+      <p className="text-[11px] text-muted-foreground">Only the name and link are saved in Ainz Internal Tool. Access follows SharePoint’s own permissions. Uploads up to {MAX_UPLOAD_BYTES / 1024 / 1024} MB.</p>
 
       <Dialog open={!!picking} onOpenChange={(o) => !o && setPicking(null)}>
         <DialogContent className="sm:max-w-lg">

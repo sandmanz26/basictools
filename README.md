@@ -1,4 +1,4 @@
-# HireFlow
+# Ainz Internal Tool
 
 One workspace for **hiring (HR)**, **project management (PM)** and **outreach (Marketing)**.
 

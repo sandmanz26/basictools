@@ -30,7 +30,7 @@ export function MicrosoftCard({ canEdit }: { canEdit: boolean }) {
       const me = await testConnection(msConfig)
       if (kind === 'mail') {
         const to = ms.account?.username || me.mail
-        await sendMail(msConfig, to, 'HireFlow test email', 'This is a test from HireFlow. Your Microsoft connection works.')
+        await sendMail(msConfig, to, 'Ainz Internal Tool test email', 'This is a test from Ainz Internal Tool. Your Microsoft connection works.')
         setTest({ ok: true, text: `Test email sent to ${to}. Check your inbox (and Sent Items).` })
       } else setTest({ ok: true, text: `Connection works. Signed in as ${me.name || me.mail} (${me.mail}).` })
     } catch (e) { setTest({ ok: false, text: friendlyMsError(e instanceof Error ? e.message : String(e)) }) }
