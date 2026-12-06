@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import { z } from 'zod'
 import { auth, authenticate } from '../../plugins/authz.js'
 import { strictLimit } from '../../plugins/security.js'
 import { forbidden } from '../../lib/errors.js'
@@ -49,6 +50,16 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
     const s = await svc.login(req.body, req)
     setCookie(reply, s)
     return toBody(s)
+  })
+
+  app.get('/microsoft/config', { schema: { tags, summary: 'Whether "Sign in with Microsoft" is on, and with which app', security: [], response: { 200: z.object({ enabled: z.boolean(), clientId: z.string() }) } } }, async () =>
+    ({ enabled: !!(config.MS_LOGIN_CLIENT_ID || app.ctx.msVerify), clientId: config.MS_LOGIN_CLIENT_ID ?? '' }))
+
+  app.post('/microsoft', { config: limit, schema: { tags, summary: 'Sign in with a Microsoft ID token (unknown emails become pending accounts)', security: [], body: z.object({ idToken: z.string().min(20).max(20_000), remember: z.boolean().default(false) }), response: { 200: sessionOut, 202: messageOut } } }, async (req, reply) => {
+    const r = await svc.loginWithMicrosoft(req.body, req)
+    if ('pending' in r) return reply.code(202).send({ message: 'Thanks. Your account will be active once an admin approves it.' })
+    setCookie(reply, r)
+    return toBody(r)
   })
 
   app.post('/refresh', { config: limit, onRequest: checkOrigin, schema: { tags, summary: 'Rotate the refresh cookie and get a new access token', security: [], response: { 200: sessionOut } } }, async (req, reply) => {

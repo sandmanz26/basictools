@@ -5,7 +5,7 @@ import { clearDemoOnce, useStore } from '@/store'
 import { USERS } from '@/data/mock'
 import type { Permission, User } from '@/types'
 import { loadMyMsConfig } from '@/api/account'
-import { forgetMicrosoft } from '@/lib/microsoft'
+import { forgetMicrosoft, friendlyMsError, microsoftIdToken } from '@/lib/microsoft'
 import { PERMISSIONS } from '@/lib/constants'
 import { hydrateHr, clearHr } from '@/api/hydrate'
 import { reportSyncError } from '@/api/status'
@@ -29,6 +29,8 @@ interface AuthState {
 
   login: (email: string, password: string, remember: boolean) => Promise<Result>
   register: (name: string, email: string, password: string) => Promise<Result>
+  /** API mode only: sign in with a Microsoft work account. `pending` = new account waiting for an admin. */
+  loginMicrosoft: (remember: boolean) => Promise<Result | { ok: false; pending: true; error: string }>
   /** Browser-only mode: an admin creates an active account with a starting password. */
   createAccount: (name: string, email: string, password: string, roleId: string) => Promise<Result>
   logout: () => void
@@ -62,6 +64,25 @@ function adopt(u: ApiUser) {
   return user
 }
 
+/** After the server accepted a sign-in: keep the token, load this account's data. */
+function startApiSession(r: ApiSession) {
+  setAccessToken(r.accessToken)
+  const user = adopt(r.user)
+  clearHr() // never show a previous account's cached data
+  clearDemoOnce()
+  void hydrateHr().catch(reportSyncError)
+  void loadMyMsConfig().catch(reportSyncError)
+  return { userId: user.id, expiresAt: Date.now() + API_SESSION_MS }
+}
+
+let msCfg: Promise<{ enabled: boolean; clientId: string }> | null = null
+/** Whether the server has "Sign in with Microsoft" on (asked once per page load). */
+export function msLoginConfig() {
+  if (!API_ON) return Promise.resolve({ enabled: false, clientId: '' })
+  msCfg ??= api<{ enabled: boolean; clientId: string }>('GET', '/auth/microsoft/config', undefined, { auth: false }).catch(() => { msCfg = null; return { enabled: false, clientId: '' } })
+  return msCfg
+}
+
 export const useAuth = create<AuthState>()(
   persist(
     (set, get) => ({
@@ -75,13 +96,7 @@ export const useAuth = create<AuthState>()(
         if (API_ON) {
           try {
             const r = await post<ApiSession>('/auth/login', { email: normEmail(rawEmail), password, remember })
-            setAccessToken(r.accessToken)
-            const user = adopt(r.user)
-            clearHr() // never show a previous account's cached data
-            clearDemoOnce()
-            void hydrateHr().catch(reportSyncError)
-            void loadMyMsConfig().catch(reportSyncError)
-            set({ session: { userId: user.id, expiresAt: Date.now() + API_SESSION_MS } })
+            set({ session: startApiSession(r) })
             return { ok: true }
           } catch (e) { return fail(e) }
         }
@@ -145,6 +160,24 @@ export const useAuth = create<AuthState>()(
         useStore.getState().addUser(user)
         set((s) => ({ creds: [...s.creds, { userId: user.id, email, salt, hash }] }))
         return { ok: true }
+      },
+
+      loginMicrosoft: async (remember) => {
+        if (!API_ON) return bad('Sign in with Microsoft needs the server.')
+        try {
+          const cfg = await msLoginConfig()
+          if (!cfg.enabled || !cfg.clientId) return bad('Sign in with Microsoft is not set up yet.')
+          const idToken = await microsoftIdToken(cfg.clientId)
+          const r = await post<ApiSession | { message: string }>('/auth/microsoft', { idToken, remember })
+          if (!('accessToken' in r)) return { ok: false, pending: true, error: r.message }
+          set({ session: startApiSession(r) })
+          return { ok: true }
+        } catch (e) {
+          if (e instanceof ApiError) return fail(e)
+          const raw = e instanceof Error ? `${e.name} ${e.message}` : String(e)
+          if (/user_cancelled|popup_window_error|cancel/i.test(raw)) return bad('Microsoft sign-in was closed before it finished.')
+          return bad(friendlyMsError(raw))
+        }
       },
 
       logout: () => {

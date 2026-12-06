@@ -89,7 +89,7 @@ afterAll(async () => { await env.close() })
 describe('RBAC on every area', () => {
   it('rejects anonymous callers everywhere except the public routes', async () => {
     const spec = (await env.app.inject({ method: 'GET', url: '/docs/json' })).json<{ paths: Record<string, Record<string, { security?: unknown[] }>> }>()
-    const open = new Set(['/api/v1/auth/register', '/api/v1/auth/login', '/api/v1/auth/refresh', '/api/v1/auth/logout', '/api/v1/auth/forgot-password', '/api/v1/auth/reset-password', '/api/v1/public/share/{token}'])
+    const open = new Set(['/api/v1/auth/register', '/api/v1/auth/login', '/api/v1/auth/refresh', '/api/v1/auth/logout', '/api/v1/auth/forgot-password', '/api/v1/auth/reset-password', '/api/v1/auth/microsoft', '/api/v1/auth/microsoft/config', '/api/v1/public/share/{token}'])
     const uuid = '00000000-0000-4000-8000-000000000000'
     let checked = 0
     for (const [path, methods] of Object.entries(spec.paths)) {

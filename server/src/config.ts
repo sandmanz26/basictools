@@ -64,6 +64,10 @@ const schema = z
     GRAPH_CLIENT_ID: opt(z.string()),
     GRAPH_CLIENT_SECRET: opt(z.string()),
     GRAPH_SENDER: opt(z.string()),
+    /** "Sign in with Microsoft": the Entra app (client) ID the browser signs in with. Empty = feature off. */
+    MS_LOGIN_CLIENT_ID: opt(z.string()),
+    /** Optional allow-list of Entra tenant IDs (comma separated). Empty = any work or school tenant. */
+    MS_LOGIN_TENANTS: csv,
 
     /** Shared secret for the scheduled tick (/api/v1/cron/broadcast). Unset = that endpoint is switched off. */
     CRON_SECRET: opt(z.string().min(32, 'CRON_SECRET must be at least 32 characters')),

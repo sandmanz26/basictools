@@ -280,7 +280,7 @@ export default function PmInvoices() {
 
                 <div className="space-y-2"><Label className="text-sm font-semibold">Timeline</Label><InvoiceSteps invoice={open} /></div>
 
-                <FilesCard title="Documents" files={open.attachments ?? []} onChange={(f) => upd(open.id, { attachments: f })} categories={['invoice', 'tax', 'other']} folder={[project.name, 'Invoices', open.number]} canEdit={canInvoice} hint="Signed copy, purchase order, tax withholding slip (bukti potong) …" />
+                <FilesCard title="Documents" files={open.attachments ?? []} onChange={(f) => upd(open.id, { attachments: f })} categories={['invoice', 'tax', 'other']} folder={[project.name, 'Invoices']} canEdit={canInvoice} hint="Signed copy, purchase order, tax withholding slip (bukti potong) …" generate={{ label: 'Create PDF & upload', category: 'invoice', build: () => buildInvoicePdf(open, project.name, billingProfile) }} />
 
                 <div className="space-y-1"><Label className="text-xs text-muted-foreground">Notes (shown in the email)</Label><Textarea disabled={!canInvoice} rows={3} placeholder="Payment instructions, bank account…" value={open.notes} onChange={(e) => upd(open.id, { notes: e.target.value })} /></div>
 

@@ -1,3 +1,4 @@
+import type { AppContext } from '../src/context.js'
 import { PGlite } from '@electric-sql/pglite'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
@@ -51,11 +52,11 @@ export interface TestEnv {
   close: () => Promise<void>
 }
 
-export async function createEnv(over: Record<string, string> = {}): Promise<TestEnv> {
+export async function createEnv(over: Record<string, string> = {}, extra: Partial<AppContext> = {}): Promise<TestEnv> {
   const config = testConfig(over)
   const { db, close } = await createTestDb(config)
   const mail = new ConsoleMailProvider(true)
-  const app = await buildApp({ config, db, ping: async () => undefined, hasher: createPasswordHasher(config), mail }, { logger: false })
+  const app = await buildApp({ config, db, ping: async () => undefined, hasher: createPasswordHasher(config), mail, ...extra }, { logger: false })
   await app.ready()
   return { app, db, config, mail, close: async () => { await app.close(); await close() } }
 }

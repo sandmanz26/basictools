@@ -8,6 +8,7 @@ import { PasswordInput, PasswordRules } from '@/components/auth/PasswordInput'
 import { useAuth, useSessionUser } from '@/auth'
 import { passwordOk } from '@/lib/auth'
 import { CheckCircle2 } from 'lucide-react'
+import { MicrosoftSignIn } from '@/components/auth/MicrosoftSignIn'
 
 export default function RegisterPage() {
   const register = useAuth((s) => s.register)
@@ -50,6 +51,7 @@ export default function RegisterPage() {
       desc="An admin approves new accounts and sets your role."
       footer={<>Already have an account? <Link to="/login" className="font-medium text-foreground underline underline-offset-4">Sign in</Link></>}
     >
+      <MicrosoftSignIn label="Sign up with Microsoft" />
       <form onSubmit={submit} className="space-y-4">
         <Field label="Full name"><Input autoComplete="name" autoFocus required value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Work email"><Input type="email" autoComplete="username" required value={email} placeholder="you@company.id" onChange={(e) => setEmail(e.target.value)} /></Field>

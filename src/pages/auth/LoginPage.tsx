@@ -6,6 +6,7 @@ import { Field } from '@/components/pm/ui'
 import { AuthLayout, FormError, FormNote } from '@/components/auth/AuthLayout'
 import { PasswordInput } from '@/components/auth/PasswordInput'
 import { useAuth, useSessionUser } from '@/auth'
+import { MicrosoftSignIn } from '@/components/auth/MicrosoftSignIn'
 import { useStore } from '@/store'
 import { DEMO_MODE, DEMO_PASSWORD } from '@/lib/auth'
 
@@ -45,6 +46,7 @@ export default function LoginPage() {
       footer={<>New here? <Link to="/register" className="font-medium text-foreground underline underline-offset-4">Create an account</Link></>}
     >
       {state?.notice && <FormNote>{state.notice}</FormNote>}
+      <MicrosoftSignIn to={back} remember={remember} />
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email"><Input type="email" autoComplete="username" autoFocus required value={email} placeholder="you@company.id" onChange={(e) => setEmail(e.target.value)} /></Field>
         <Field label="Password"><PasswordInput value={password} onChange={setPassword} autoComplete="current-password" /></Field>

@@ -44,6 +44,14 @@ export async function currentAccount(cfg: MsConfig): Promise<AccountInfo | null>
   return app.getActiveAccount() ?? app.getAllAccounts()[0] ?? null
 }
 
+/** "Sign in with Microsoft" for the app itself: a popup, then the ID token the server checks. */
+export async function microsoftIdToken(clientId: string): Promise<string> {
+  const app = await getApp({ clientId, tenant: 'organizations' })
+  const res = await app.loginPopup({ scopes: ['openid', 'profile', 'email'], prompt: 'select_account' })
+  if (!res.idToken) throw new Error('Microsoft did not return a sign-in token. Try again.')
+  return res.idToken
+}
+
 export async function signIn(cfg: MsConfig): Promise<AccountInfo> {
   const app = await getApp(cfg)
   const res = await app.loginPopup({ scopes: MS_SCOPES, prompt: 'select_account' })

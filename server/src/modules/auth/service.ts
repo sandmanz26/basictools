@@ -8,6 +8,7 @@ import { randomToken, sha256Hex } from '../../lib/crypto.js'
 import { AppError, unauthorized } from '../../lib/errors.js'
 import { signAccessToken } from '../../lib/jwt.js'
 import { loadAuth } from '../../plugins/authz.js'
+import { createMsIdTokenVerifier } from '../../lib/ms-id-token.js'
 
 const GENERIC_LOGIN_ERROR = 'Incorrect email or password.'
 const invalidLogin = () => new AppError(401, 'INVALID_CREDENTIALS', GENERIC_LOGIN_ERROR)
@@ -22,6 +23,7 @@ export interface IssuedSession {
 
 export function createAuthService(ctx: AppContext) {
   const { db, config, hasher, mail } = ctx
+  const msVerify = ctx.msVerify ?? (config.MS_LOGIN_CLIENT_ID ? createMsIdTokenVerifier({ clientId: config.MS_LOGIN_CLIENT_ID, tenants: config.MS_LOGIN_TENANTS }) : undefined)
 
   async function issue(userId: string, remember: boolean, req: FastifyRequest, familyId?: string): Promise<IssuedSession & { rowId: string }> {
     const auth = await loadAuth(db, userId)
@@ -66,6 +68,39 @@ export function createAuthService(ctx: AppContext) {
         .onConflictDoNothing({ target: users.email })
         .returning({ id: users.id })
       await audit(db, req, { action: created ? 'auth.register' : 'auth.register_duplicate', actorId: created?.id, entity: 'user', entityId: created?.id, meta: { email: input.email } })
+    },
+
+    /**
+     * Sign in with a Microsoft ID token. An existing account with the same email signs in; an unknown email gets a
+     * pending account (an admin approves it, as with a normal sign-up). The password is never used for these accounts
+     * unless the person later sets one with "forgot password".
+     */
+    async loginWithMicrosoft(input: { idToken: string; remember: boolean }, req: FastifyRequest): Promise<IssuedSession | { pending: true }> {
+      if (!msVerify) throw new AppError(404, 'MS_LOGIN_OFF', 'Sign in with Microsoft is not set up on this server.')
+      let who
+      try { who = await msVerify(input.idToken) } catch (err) {
+        await audit(db, req, { action: 'auth.ms_login_failed', meta: { reason: err instanceof Error ? err.message : 'invalid' } })
+        throw new AppError(401, 'MS_TOKEN_INVALID', 'Microsoft sign-in could not be verified. Try again, or ask an admin whether your organization is allowed.')
+      }
+      const [u] = await db.select().from(users).where(eq(users.email, who.email)).limit(1)
+      if (!u) {
+        const [role] = await db.select({ id: roles.id }).from(roles).where(eq(roles.key, DEFAULT_REGISTER_ROLE_KEY)).limit(1)
+        if (!role) throw new Error('Default role missing: run the seed script.')
+        const passwordHash = await hasher.hash(randomToken()) // unknown to anyone: Microsoft is the way in
+        const [created] = await db
+          .insert(users)
+          .values({ name: who.name, email: who.email, passwordHash, roleId: role.id, status: 'pending' })
+          .onConflictDoNothing({ target: users.email })
+          .returning({ id: users.id })
+        await audit(db, req, { action: 'auth.ms_register', actorId: created?.id, entity: 'user', entityId: created?.id, meta: { email: who.email, tenantId: who.tenantId } })
+        return { pending: true }
+      }
+      if (u.status === 'pending') return { pending: true }
+      if (u.status === 'disabled') throw new AppError(403, 'ACCOUNT_DISABLED', 'This account is disabled. Ask an admin to re-enable it.')
+      await db.update(users).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date().toISOString() }).where(eq(users.id, u.id))
+      const session = await issue(u.id, input.remember, req)
+      await audit(db, req, { action: 'auth.login', actorId: u.id, entity: 'user', entityId: u.id, meta: { method: 'microsoft', tenantId: who.tenantId } })
+      return session
     },
 
     async login(input: { email: string; password: string; remember: boolean }, req: FastifyRequest): Promise<IssuedSession> {

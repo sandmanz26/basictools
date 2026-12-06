@@ -81,6 +81,23 @@ export async function uploadFile(cfg: MsConfig, file: File, sub: string[], onPro
   return { id: item.id, name: item.name, url: item.webUrl, size: item.size, isFolder: false }
 }
 
+/** Files and folders in one folder (path relative to the drive root), for the folder browser. Missing folder = empty. */
+export async function listFolder(cfg: MsConfig, path: string[]): Promise<DriveFile[]> {
+  const base = await driveBase(cfg)
+  const clean = path.map(cleanName).filter(Boolean).map(encodeURIComponent).join('/')
+  const url = clean ? `${base}/root:/${clean}:/children` : `${base}/root/children`
+  const res = await call(cfg, `${url}?$select=id,name,webUrl,size,folder&$top=200&$orderby=name`)
+  if (res.status === 404) return []
+  if (!res.ok) return fail(res)
+  const data = (await res.json()) as { value: { id: string; name: string; webUrl: string; size?: number; folder?: unknown }[] }
+  return data.value
+    .map((x) => ({ id: x.id, name: x.name, url: x.webUrl, size: x.size ?? 0, isFolder: !!x.folder }))
+    .sort((a, b) => Number(b.isFolder) - Number(a.isFolder) || a.name.localeCompare(b.name))
+}
+
+/** The root folder from settings plus a sub path, as names (for the browser's starting point). */
+export const rootPath = (cfg: MsConfig, sub: string[]) => [cfg.sharepoint?.folder || 'HireFlow', ...sub].map(cleanName).filter(Boolean)
+
 /** Files already in a project's folder, so they can be attached without uploading again. */
 export async function listFiles(cfg: MsConfig, sub: string[]): Promise<DriveFile[]> {
   const base = await driveBase(cfg)
