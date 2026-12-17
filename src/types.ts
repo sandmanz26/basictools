@@ -182,6 +182,8 @@ export type Permission =
   | 'module.mkt'
   | 'mkt.edit'
   | 'mkt.send'
+  | 'attendance.view'
+  | 'attendance.manage'
 
 export interface Role {
   id: string
@@ -558,4 +560,20 @@ export interface ScheduleEvent {
   withheld?: number // receivable: tax the client withheld (PPh)
   paidNote?: string
   attachments?: FileRef[] // this occurrence's vendor invoice, proof of payment …
+}
+
+export type AttendanceStatus = 'open' | 'closed' | 'missed'
+export interface AttendanceRecord {
+  id: string
+  userId: string
+  userName: string
+  clockIn: string // ISO
+  clockOut: string | null
+  status: AttendanceStatus
+  noteIn: string
+  noteOut: string
+  source: 'self' | 'hr'
+  editedBy: string | null
+  editReason: string
+  workDate: string // YYYY-MM-DD in the attendance time zone
 }

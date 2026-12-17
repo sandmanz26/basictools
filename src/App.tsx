@@ -6,6 +6,7 @@ import { AppShell } from '@/components/layout/AppShell'
 const PortfolioPage = lazy(() => import('@/pages/PortfolioPage'))
 const ProjectsPage = lazy(() => import('@/pages/ProjectsPage'))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
+const AttendancePage = lazy(() => import('@/pages/AttendancePage'))
 const SharePage = lazy(() => import('@/pages/SharePage'))
 const PipelinePage = lazy(() => import('@/pages/hr/PipelinePage'))
 const TalentPage = lazy(() => import('@/pages/hr/TalentPage'))
@@ -127,6 +128,7 @@ export default function App() {
 
             </Route>
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="attendance" element={<AttendancePage />} />
             <Route path="*" element={<Home />} />
           </Route>
         </Routes>

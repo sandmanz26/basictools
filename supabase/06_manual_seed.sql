@@ -4,10 +4,10 @@
 -- Contains no password and no secret. The admin user comes next: see supabase/README.md ("Create the first admin by hand").
 
 insert into roles (key, name, description, is_system) values ('admin', 'Admin', 'Full access', true) on conflict (key) do nothing;
-insert into role_permissions (role_id, permission) select r.id, p from roles r, unnest(array['candidates.edit', 'candidates.delete', 'salary.view', 'positions.edit', 'tests.edit', 'projects.manage', 'share.manage', 'roles.manage', 'module.hr', 'module.pm', 'pm.edit', 'pm.invoice', 'module.mkt', 'mkt.edit', 'mkt.send']) as p
+insert into role_permissions (role_id, permission) select r.id, p from roles r, unnest(array['candidates.edit', 'candidates.delete', 'salary.view', 'positions.edit', 'tests.edit', 'projects.manage', 'share.manage', 'roles.manage', 'module.hr', 'module.pm', 'pm.edit', 'pm.invoice', 'module.mkt', 'mkt.edit', 'mkt.send', 'attendance.view', 'attendance.manage']) as p
   where r.key = 'admin' and not exists (select 1 from role_permissions x where x.role_id = r.id) on conflict do nothing;
 insert into roles (key, name, description, is_system) values ('hr', 'HR Recruiter', 'Runs the pipeline day to day', true) on conflict (key) do nothing;
-insert into role_permissions (role_id, permission) select r.id, p from roles r, unnest(array['candidates.edit', 'candidates.delete', 'salary.view', 'positions.edit', 'tests.edit', 'projects.manage', 'share.manage', 'module.hr', 'module.pm']) as p
+insert into role_permissions (role_id, permission) select r.id, p from roles r, unnest(array['candidates.edit', 'candidates.delete', 'salary.view', 'positions.edit', 'tests.edit', 'projects.manage', 'share.manage', 'module.hr', 'module.pm', 'attendance.view', 'attendance.manage']) as p
   where r.key = 'hr' and not exists (select 1 from role_permissions x where x.role_id = r.id) on conflict do nothing;
 insert into roles (key, name, description, is_system) values ('pm', 'Project Manager', 'Runs delivery; sees hiring read-only', true) on conflict (key) do nothing;
 insert into role_permissions (role_id, permission) select r.id, p from roles r, unnest(array['positions.edit', 'projects.manage', 'module.hr', 'module.pm', 'pm.edit']) as p

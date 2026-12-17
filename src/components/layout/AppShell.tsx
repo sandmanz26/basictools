@@ -2,7 +2,7 @@ import { API_ON } from '@/api/client'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BriefcaseBusiness, CalendarRange, ClipboardList, FolderCog, FolderKanban, Gauge, Info, LayoutGrid, Link2, LogOut,
-  BellRing, CalendarCheck, CalendarClock, ChartGantt, Crown, FlaskConical, Lock, TriangleAlert, Mail, Megaphone, Receipt, Send, Settings, ShieldAlert, SlidersHorizontal, SquareKanban, UserSearch, Users, UsersRound, Wallet, type LucideIcon,
+  BellRing, CalendarCheck, Clock, CalendarClock, ChartGantt, Crown, FlaskConical, Lock, TriangleAlert, Mail, Megaphone, Receipt, Send, Settings, ShieldAlert, SlidersHorizontal, SquareKanban, UserSearch, Users, UsersRound, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useCan, useCurrentUser, useStore } from '@/store'
@@ -150,6 +150,11 @@ export function AppShell() {
           ))}
         </div>
         <div className="mt-auto flex flex-col items-center gap-2">
+          <RailTip label="Attendance: clock in / clock out">
+            <NavLink to="/attendance" aria-label="Attendance" className={({ isActive }) => cn('grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted', isActive && 'bg-muted text-foreground')}>
+              <Clock className="size-[18px]" />
+            </NavLink>
+          </RailTip>
           <RailTip label="Roles & Settings">
             <NavLink to="/settings" aria-label="Roles & Settings" className={({ isActive }) => cn('grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted', isActive && 'bg-muted text-foreground')}>
               <Settings className="size-[18px]" />

@@ -23,6 +23,7 @@ import { meetingRoutes } from './modules/meetings/routes.js'
 import { emailAttachmentRoutes } from './modules/email-attachments/routes.js'
 import { sentEmailRoutes } from './modules/sent-emails/routes.js'
 import { unsubscribeRoutes } from './modules/broadcasts/unsubscribe-routes.js'
+import { attendanceRoutes } from './modules/attendance/routes.js'
 
 export interface BuildOptions {
   /** false silences logs (tests). */
@@ -105,6 +106,7 @@ export async function buildApp(ctx: AppContext, opts: BuildOptions = {}): Promis
       await api.register(meetingRoutes)
       await api.register(emailAttachmentRoutes)
       await api.register(sentEmailRoutes)
+      await api.register(attendanceRoutes)
     },
     { prefix: '/api/v1' },
   )

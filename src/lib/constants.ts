@@ -79,6 +79,8 @@ export const PERMISSIONS: { id: Permission; label: string; hint: string }[] = [
   { id: 'module.mkt', label: 'Open Marketing module', hint: 'Lead pipeline, email outreach' },
   { id: 'mkt.edit', label: 'Edit leads & templates', hint: 'Add, move and edit leads and email templates' },
   { id: 'mkt.send', label: 'Send marketing email', hint: 'Send email through the connected Microsoft account' },
+  { id: 'attendance.view', label: 'See team attendance', hint: 'Who is in today, everyone’s clock-ins and the attendance report' },
+  { id: 'attendance.manage', label: 'Correct attendance', hint: 'Add, fix or delete clock-ins for others (with a reason)' },
 ]
 
 export const idr = (n: number | null | undefined) =>

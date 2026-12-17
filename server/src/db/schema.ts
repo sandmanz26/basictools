@@ -779,3 +779,32 @@ export const meetingFollowups = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.outlookId] })],
 )
+
+// ---------- attendance (clock in / clock out) ----------
+/** open = clocked in now; closed = clocked out; missed = never clocked out (closed by the system after too long). */
+export const attendanceStatus = pgEnum('attendance_status', ['open', 'closed', 'missed'])
+
+export const attendance = pgTable(
+  'attendance',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    clockIn: isoTimestamp('clock_in').notNull(),
+    clockOut: isoTimestamp('clock_out'),
+    status: attendanceStatus('status').notNull().default('open'),
+    noteIn: varchar('note_in', { length: 500 }).notNull().default(''),
+    noteOut: varchar('note_out', { length: 500 }).notNull().default(''),
+    /** self = the person clocked themselves; hr = added or corrected by someone with attendance.manage. */
+    source: varchar('source', { length: 10 }).notNull().default('self'),
+    editedBy: uuid('edited_by').references(() => users.id, { onDelete: 'set null' }),
+    editReason: varchar('edit_reason', { length: 500 }).notNull().default(''),
+    ...timestamps(),
+  },
+  (t) => [
+    // At most one open session per person, even under concurrent clock-in requests.
+    uniqueIndex('attendance_one_open_uq').on(t.userId).where(sql`${t.status} = 'open'`),
+    index('attendance_user_in_idx').on(t.userId, t.clockIn),
+    index('attendance_in_idx').on(t.clockIn),
+    check('attendance_out_after_in', sql`${t.clockOut} is null or ${t.clockOut} > ${t.clockIn}`),
+  ],
+)

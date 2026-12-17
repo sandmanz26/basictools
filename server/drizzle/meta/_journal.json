@@ -36,6 +36,13 @@
       "when": 1796343316215,
       "tag": "0004_user_ms_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797484499891,
+      "tag": "0005_attendance",
+      "breakpoints": true
     }
   ]
 }

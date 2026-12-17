@@ -15,6 +15,8 @@ export const PERMISSIONS = [
   'module.mkt',
   'mkt.edit',
   'mkt.send',
+  'attendance.view',
+  'attendance.manage',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]

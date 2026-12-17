@@ -78,6 +78,15 @@ const schema = z
     BROADCAST_WINDOW_START_HOUR: z.coerce.number().int().min(0).max(24).default(0),
     BROADCAST_WINDOW_END_HOUR: z.coerce.number().int().min(0).max(24).default(24),
     BROADCAST_TZ: z.string().default('Asia/Jakarta'),
+    // Attendance rules (the same for everyone; the report and the clock page read them from GET /attendance/rules).
+    ATTENDANCE_TZ: z.string().default('Asia/Jakarta'),
+    ATTENDANCE_WORK_START: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'use HH:MM').default('09:00'),
+    ATTENDANCE_GRACE_MINUTES: z.coerce.number().int().min(0).max(240).default(15),
+    ATTENDANCE_WORK_HOURS: z.coerce.number().min(1).max(16).default(8),
+    /** An open session older than this is treated as a forgotten clock-out. */
+    ATTENDANCE_MAX_SHIFT_HOURS: z.coerce.number().min(4).max(24).default(16),
+    /** Working weekdays, 1 = Monday … 7 = Sunday. Days off are never counted as absent. */
+    ATTENDANCE_WORK_DAYS: z.string().default('1,2,3,4,5').transform((v) => v.split(',').map((s) => Number(s.trim())).filter((n) => n >= 1 && n <= 7)),
     BROADCAST_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(4),
     BROADCAST_BACKOFF_BASE_SECONDS: z.coerce.number().int().min(1).default(60),
     BROADCAST_STALE_SENDING_SECONDS: z.coerce.number().int().min(10).default(300),
@@ -102,9 +111,10 @@ const schema = z
       fail('BROADCAST_WINDOW_END_HOUR', 'must be greater than BROADCAST_WINDOW_START_HOUR')
     }
     try {
+      new Intl.DateTimeFormat('en', { timeZone: c.ATTENDANCE_TZ })
       new Intl.DateTimeFormat('en', { timeZone: c.BROADCAST_TZ })
     } catch {
-      fail('BROADCAST_TZ', 'is not a valid IANA time zone')
+      fail('BROADCAST_TZ', 'BROADCAST_TZ or ATTENDANCE_TZ is not a valid IANA time zone')
     }
   })
 

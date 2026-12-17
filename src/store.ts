@@ -4,6 +4,7 @@ import { appStorage } from '@/lib/safeStorage'
 import { forgetMicrosoft } from '@/lib/microsoft'
 import { nanoid } from 'nanoid'
 import type {
+  AttendanceRecord,
   Broadcast, MeetingFollowup, ProjectMeeting, Payment, BankAccount,
   Candidate,
   BillingProfile,
@@ -78,6 +79,8 @@ interface State {
   msConfig: MsConfig
   /** Microsoft settings per account, keyed by user id. */
   msConfigs: Record<string, MsConfig>
+  /** Clock-ins in browser-only mode (the server keeps them in API mode). */
+  attendance: AttendanceRecord[]
   currentUserId: string
   activeProjectId: string
 
@@ -180,6 +183,12 @@ export const defaultBankId = (banks: BankAccount[] | undefined, currency: Schedu
   (banks?.find((b) => b.currency === currency) ?? banks?.[0])?.id ?? ''
 
 /** v9: five project phases became three, and the single bank account became a list. */
+/** v10: attendance permissions for the built-in Admin and HR roles; no other role gets them silently. */
+function migrateV10(s: Record<string, unknown>) {
+  const roles = (s.roles as Role[] | undefined)?.map((r) => (r.id === 'r-admin' || r.id === 'r-hr' ? { ...r, permissions: { ...r.permissions, 'attendance.view': true, 'attendance.manage': true } } : { ...r, permissions: { ...r.permissions, 'attendance.view': !!r.permissions['attendance.view'], 'attendance.manage': !!r.permissions['attendance.manage'] } }))
+  return { ...s, ...(roles ? { roles } : {}), attendance: (s.attendance as unknown[] | undefined) ?? [] }
+}
+
 function migrateV9(persisted: unknown) {
   const s = (persisted ?? {}) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
   if (Array.isArray(s.projects)) s.projects = s.projects.map((p: Project) => ({ ...p, info: { ...p.info, phase: migratePhase(String(p.info?.phase ?? '')) } }))
@@ -504,6 +513,7 @@ export const useStore = create<State>()(
       updateProjectMeeting: (id, patch) => set((s) => ({ projectMeetings: s.projectMeetings.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
       deleteProjectMeeting: (id) => set((s) => ({ projectMeetings: s.projectMeetings.filter((x) => x.id !== id) })),
       msConfigs: {},
+      attendance: [],
       setMsConfig: (patch) => {
         set((s) => {
           const msConfig = { ...s.msConfig, ...patch }
@@ -897,7 +907,7 @@ export const useStore = create<State>()(
       reset: () => set((s) => ({ ...seed(), currentUserId: s.currentUserId, users: [...USERS, ...s.users.filter((u) => !USERS.some((d) => d.id === u.id))] })),
     }),
     // Bump `version` and extend `migrate` when the shape changes; do not rename the key (that orphans people's data).
-    { name: 'hiring-pipeline-v8', storage: appStorage, version: 9, migrate: (persisted, version) => (version < 9 ? migrateV9(persisted) : persisted) as State },
+    { name: 'hiring-pipeline-v8', storage: appStorage, version: 10, migrate: (persisted, version) => migrateV10((version < 9 ? migrateV9(persisted) : persisted) as Record<string, unknown>) as unknown as State },
   ),
 )
 
