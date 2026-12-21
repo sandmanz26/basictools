@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, sql } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, inArray, sql } from 'drizzle-orm'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { DEFAULT_HR_STAGES, DEFAULT_INFO, DEFAULT_PM_FEATURES, DEFAULT_PM_STAGES } from '../../domain/defaults.js'
@@ -68,6 +68,15 @@ export const projectRoutes: FastifyPluginAsyncZod = async (app) => {
     if ((b.name !== undefined || b.description !== undefined || b.status !== undefined || b.stages !== undefined) && !a.can('projects.manage')) throw forbidden()
     const cur = await getProject(req.params.id)
     await assertHealth(b.info?.health)
+    // Replacing the stage list must not strand candidates in a stage that disappears (use DELETE /stages/:id?moveTo).
+    if (b.stages !== undefined) {
+      const keep = new Set(b.stages.map((s) => s.id))
+      const dropped = cur.stages.map((s) => s.id).filter((id) => !keep.has(id))
+      if (dropped.length) {
+        const [used] = await db.select({ stage: candidates.stage }).from(candidates).where(and(eq(candidates.projectId, cur.id), inArray(candidates.stage, dropped))).limit(1)
+        if (used) throw conflict(`Stage "${cur.stages.find((s) => s.id === used.stage)?.label ?? used.stage}" still has candidates. Move them first or remove the stage with "move to".`, 'STAGE_IN_USE')
+      }
+    }
     const [row] = await db
       .update(projects)
       .set({

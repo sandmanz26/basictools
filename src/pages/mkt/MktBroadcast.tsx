@@ -15,6 +15,7 @@ import { AttachmentPicker } from '@/components/AttachmentPicker'
 import { Card, Empty, Field, PageHeader, pageCls, Progress } from '@/components/pm/ui'
 import { useCan, useCurrentUser, useStore } from '@/store'
 import { useMicrosoft } from '@/lib/useMicrosoft'
+import { SalutationHint } from '@/components/mkt/SalutationHint'
 import { MERGE_FIELDS, merge, sendMail } from '@/lib/microsoft'
 import { DAILY_LIMIT, FOOTER, GAP_MS, counts, daysNeeded, inWindow, pauseBroadcast, runBroadcast, useRunningId } from '@/lib/broadcast'
 import { stageDot } from '@/lib/constants'
@@ -373,6 +374,7 @@ export default function MktBroadcast() {
                       {MERGE_FIELDS.map((f) => <button key={f} type="button" onClick={() => insert(f)} className="rounded bg-muted px-1.5 py-0.5 font-mono hover:bg-muted/70">{`{{${f}}}`}</button>)}
                       <span className="ml-auto tabular-nums">{body.length} characters</span>
                     </div>
+                    <SalutationHint recipients={recipients} text={subject + ' ' + body} />
                     <AttachmentPicker
                       items={atts}
                       onAdd={async (files) => { const m = await saveAttachments(files); setAtts((a) => [...a, ...m]); setTestOk(false) }}

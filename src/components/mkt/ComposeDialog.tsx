@@ -10,6 +10,7 @@ import { AttachmentPicker } from '@/components/AttachmentPicker'
 import { filesToMail } from '@/lib/attachments'
 import { useCurrentUser, useStore } from '@/store'
 import { useMicrosoft } from '@/lib/useMicrosoft'
+import { SalutationHint } from '@/components/mkt/SalutationHint'
 import { MERGE_FIELDS, merge, sendMail } from '@/lib/microsoft'
 import { stageDot } from '@/lib/constants'
 import { cn } from '@/lib/utils'
@@ -138,6 +139,7 @@ export function ComposeDialog({ open, onClose, leadIds }: { open: boolean; onClo
               Insert:
               {MERGE_FIELDS.map((f) => <button key={f} type="button" onClick={() => insert(f)} className="rounded bg-muted px-1.5 py-0.5 font-mono hover:bg-muted/70">{`{{${f}}}`}</button>)}
             </div>
+            <SalutationHint recipients={chosen} text={subject + ' ' + body} />
             <AttachmentPicker
               items={files.map((f) => ({ id: f.id, name: f.file.name, size: f.file.size }))}
               disabled={sending}

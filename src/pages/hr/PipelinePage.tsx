@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, Download, FileSpreadsheet, Plus, Share2, Upload, Users } from 'lucide-react'
+import { ChevronDown, Download, FileSpreadsheet, FileUp, Plus, Share2, Upload, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -7,6 +7,7 @@ import { PipelineView } from '@/components/pipeline/PipelineView'
 import { ShareManager } from '@/components/pipeline/ShareManager'
 import { ImportDialog } from '@/components/ImportDialog'
 import { AddFromPoolDialog } from '@/components/AddFromPoolDialog'
+import { CvImportDialog } from '@/components/CvImportDialog'
 import { downloadCsv } from '@/lib/csv'
 import { candidatesToTable, exportName } from '@/lib/importExport'
 import { useCan, useStore } from '@/store'
@@ -16,6 +17,7 @@ export default function PipelinePage() {
   const [importing, setImporting] = useState(false)
   const [pooling, setPooling] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [fromCv, setFromCv] = useState(false)
   const can = useCan()
   const project = projects.find((p) => p.id === activeProjectId)!
   const rows = useMemo(() => candidates.filter((c) => c.projectId === activeProjectId), [candidates, activeProjectId])
@@ -37,6 +39,7 @@ export default function PipelinePage() {
               <Users /> Add from talent pool
               {newInPool > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 text-primary-foreground">{newInPool}</span>}
             </Button>
+            <Button variant="outline" onClick={() => setFromCv(true)}><FileUp /> Add from CV</Button>
             <Button onClick={() => addCandidate({ positionId: projPositions[0]?.id ?? '' })}><Plus /> Add candidate</Button>
           </div>
         )}
@@ -71,6 +74,7 @@ export default function PipelinePage() {
         </DialogContent>
       </Dialog>
       <ImportDialog open={importing} onOpenChange={setImporting} kind="project" projectId={activeProjectId} />
+      {fromCv && <CvImportDialog projectId={activeProjectId} positions={projPositions} onClose={() => setFromCv(false)} />}
       <AddFromPoolDialog open={pooling} onOpenChange={setPooling} projectId={activeProjectId} showSalary={can('salary.view')} />
     </div>
   )

@@ -116,7 +116,7 @@ function PositionEditor({ pos, onDirty, onDeleted }: { pos: Position; onDirty: (
           <TestMaterials pos={pos} canEdit={canTest} />
         </TabsContent>
       </Tabs>
-      <SaveBar dirty={d.dirty} onSave={d.save} onDiscard={d.discard} />
+      <SaveBar dirty={d.dirty} onSave={d.save} onDiscard={d.discard} savedText={`“${p.title || 'Position'}” saved`} />
     </div>
   )
 }

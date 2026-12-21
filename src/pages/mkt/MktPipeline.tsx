@@ -15,6 +15,7 @@ import { ColumnManager } from '@/components/mkt/ColumnManager'
 import { LeadImportDialog } from '@/components/mkt/LeadImportDialog'
 import { PageHeader } from '@/components/pm/ui'
 import { useCan, useStore } from '@/store'
+import { SALUTATIONS } from '@/lib/salutation'
 import { LEAD_BUILTIN_COLUMNS, LEAD_SOURCES, fmtDate, idr, stageDot, stageTone, today } from '@/lib/constants'
 import { downloadCsv } from '@/lib/csv'
 import { leadsToTable } from '@/lib/leadsIO'
@@ -64,6 +65,7 @@ export default function MktPipeline() {
       case 'source': return <SelectCell value={l.source} options={sourceOpts} readOnly={ro} onChange={(v) => upd(l.id, { source: v })} />
       case 'value': return <NumberCell value={l.value} readOnly={ro} onCommit={(v) => upd(l.id, { value: v })} />
       case 'nextActionDate': case 'lastContactAt': case 'createdAt': return <TextCell type="date" value={l[key]} readOnly={ro} onCommit={(v) => upd(l.id, { [key]: v })} />
+      case 'salutation': return <SelectCell value={l.salutation ?? ''} readOnly={ro} placeholder="Bapak/Ibu?" options={[{ value: '', label: '— (Bapak/Ibu)' }, ...SALUTATIONS.map((x) => ({ value: x, label: x }))]} onChange={(v) => upd(l.id, { salutation: v as Lead['salutation'] })} />
       case 'company': return <TextCell value={l.company} readOnly={ro} className="font-medium" onCommit={(v) => upd(l.id, { company: v })} />
       default: return <TextCell value={String(l[key as keyof Lead] ?? '')} readOnly={ro} onCommit={(v) => upd(l.id, { [key]: v })} />
     }
@@ -206,6 +208,7 @@ export default function MktPipeline() {
                       <Input disabled={!canEdit} value={open[key]} onChange={(e) => upd(open.id, { [key]: e.target.value })} />
                     </div>
                   ))}
+                  <div className="space-y-1"><Label className="text-xs text-muted-foreground">Salutation (for emails)</Label><NativeSelect disabled={!canEdit} className="w-full" value={open.salutation ?? ''} onChange={(v) => upd(open.id, { salutation: v as Lead['salutation'] })} options={[{ value: '', label: 'Unknown → "Bapak/Ibu"' }, ...SALUTATIONS.map((x) => ({ value: x, label: x }))]} /></div>
                   <div className="space-y-1"><Label className="text-xs text-muted-foreground">Stage</Label><NativeSelect disabled={!canEdit} className="w-full" value={open.stage} onChange={(v) => upd(open.id, { stage: v })} options={stageOpts} /></div>
                   <div className="space-y-1"><Label className="text-xs text-muted-foreground">Source</Label><NativeSelect disabled={!canEdit} className="w-full" value={open.source} onChange={(v) => upd(open.id, { source: v })} options={sourceOpts} /></div>
                   <div className="space-y-1"><Label className="text-xs text-muted-foreground">Deal value (Rp)</Label><NumberInput disabled={!canEdit} value={open.value} onValueChange={(v) => upd(open.id, { value: v })} />{open.value != null && <div className="text-[11px] text-muted-foreground">Rp {idr(open.value)}</div>}</div>

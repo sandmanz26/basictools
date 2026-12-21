@@ -210,6 +210,18 @@ export const testQuestions = pgTable(
   (t) => [index('test_questions_position_idx').on(t.positionId)],
 )
 
+/** Uploaded CV files (bytes in Postgres, max 3 MB). A talent points at one through cvFileId. */
+export const cvFiles = pgTable('cv_files', {
+  id: id(),
+  name: varchar('name', { length: 255 }).notNull(),
+  contentType: varchar('content_type', { length: 120 }).notNull(),
+  size: integer('size').notNull(),
+  data: bytea('data').notNull(),
+  sha256: varchar('sha256', { length: 64 }).notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: createdAt(),
+})
+
 export const talents = pgTable(
   'talents',
   {
@@ -224,6 +236,10 @@ export const talents = pgTable(
     salaryMax: idr('salary_max'),
     arrangement: arrangement('arrangement').notNull().default('Any'),
     notes: text('notes').notNull().default(''),
+    /** CV as a link (Drive, LinkedIn, SharePoint…) and/or an uploaded file. */
+    cvUrl: varchar('cv_url', { length: 1000 }).notNull().default(''),
+    cvFileId: uuid('cv_file_id').references(() => cvFiles.id, { onDelete: 'set null' }),
+    cvFileName: varchar('cv_file_name', { length: 255 }).notNull().default(''),
     ...timestamps(),
   },
   (t) => [index('talents_email_idx').on(sql`lower(${t.email})`), index('talents_name_idx').on(sql`lower(${t.name})`)],
@@ -260,6 +276,8 @@ export const candidates = pgTable(
   (t) => [
     index('candidates_project_idx').on(t.projectId, t.archived),
     index('candidates_talent_idx').on(t.talentId),
+    /** One candidate row per person per project, also under double clicks / parallel requests. */
+    uniqueIndex('candidates_project_talent_uq').on(t.projectId, t.talentId).where(sql`${t.talentId} is not null`),
     index('candidates_position_idx').on(t.positionId),
     index('candidates_stage_idx').on(t.projectId, t.stage),
     check('candidates_score_chk', sql`${t.screeningScore} is null or (${t.screeningScore} between 0 and 100)`),
@@ -555,6 +573,8 @@ export const leads = pgTable(
   {
     id: id(),
     name: varchar('name', { length: 200 }).notNull().default(''),
+    /** "Bapak" / "Ibu" for emails; empty = unknown (written as "Bapak/Ibu"). */
+    salutation: varchar('salutation', { length: 10 }).notNull().default(''),
     company: varchar('company', { length: 200 }).notNull().default(''),
     title: varchar('title', { length: 200 }).notNull().default(''),
     email: varchar('email', { length: 320 }).notNull().default(''),

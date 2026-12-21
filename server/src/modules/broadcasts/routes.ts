@@ -8,7 +8,7 @@ import { likePattern, listOf, offsetOf } from '../../lib/pagination.js'
 import { emailField, idParam, isoTs, okBody, patchOf } from '../../lib/schemas.js'
 import { auth, guard } from '../../plugins/authz.js'
 import { todayStr } from '../../lib/dates.js'
-import { fillMerge, MERGE_FIELDS, renderBroadcast } from './render.js'
+import { contactVars, fillMerge, MERGE_FIELDS, renderBroadcast } from './render.js'
 import { deleteUnreferenced, loadMailAttachments, MissingAttachmentError, resolveAttachments, toMeta, type StoredAttachment } from '../email-attachments/service.js'
 import { audienceFilters, countsFor, describeAudience, selectAudience } from './service.js'
 
@@ -173,7 +173,7 @@ export const broadcastRoutes: FastifyPluginAsyncZod = async (app) => {
     // Only to the caller's own address: otherwise this endpoint is an open mail relay.
     const to = req.body.to ?? a.user.email
     if (to !== a.user.email) throw badRequest('Test mails can only go to your own account email.')
-    const msg = renderBroadcast(b, { email: to, broadcastId: b.id, merge: { name: a.user.name, firstName: a.user.name.split(/\s+/)[0] ?? '', company: 'Example Co', title: 'Manager', owner: a.user.name } }, config)
+    const msg = renderBroadcast(b, { email: to, broadcastId: b.id, merge: { ...contactVars(a.user.name, ''), company: 'Example Co', title: 'Manager', owner: a.user.name } }, config)
     const attachments = await loadMailAttachments(db, b.attachments).catch((err: unknown) => {
       if (err instanceof MissingAttachmentError) throw conflict(`${err.message} Upload it again and attach it to the draft.`, 'ATTACHMENT_MISSING')
       throw err
@@ -302,7 +302,7 @@ export const broadcastRoutes: FastifyPluginAsyncZod = async (app) => {
       const [sup] = await db.select({ e: emailSuppressions.email }).from(emailSuppressions).where(eq(emailSuppressions.email, to)).limit(1)
       if (lead.unsubscribed || sup) throw conflict('This person unsubscribed. Do not email them.', 'SUPPRESSED')
       const name = lead.name.trim()
-      const merge = { name, firstName: name.split(/\s+/)[0] ?? '', company: lead.company, title: lead.title, owner: lead.owner }
+      const merge = { ...contactVars(name, lead.salutation), company: lead.company, title: lead.title, owner: lead.owner }
       const subject = fillMerge(req.body.subject, merge).replace(/[\r\n]+/g, ' ').trim()
       const text = fillMerge(req.body.body, merge)
       const files = await resolveAttachments(db, req.body.attachmentIds)

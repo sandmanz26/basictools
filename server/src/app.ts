@@ -10,6 +10,7 @@ import { userRoutes } from './modules/users/routes.js'
 import { projectRoutes } from './modules/projects/routes.js'
 import { positionRoutes } from './modules/positions/routes.js'
 import { talentRoutes } from './modules/talents/routes.js'
+import { cvRoutes } from './modules/talents/cv.js'
 import { candidateRoutes } from './modules/candidates/routes.js'
 import { invoiceRoutes } from './modules/invoices/routes.js'
 import { scheduleRoutes } from './modules/schedules/routes.js'
@@ -92,6 +93,7 @@ export async function buildApp(ctx: AppContext, opts: BuildOptions = {}): Promis
       await api.register(userRoutes)
       await api.register(projectRoutes)
       await api.register(positionRoutes)
+      await api.register(cvRoutes)
       await api.register(talentRoutes)
       await api.register(candidateRoutes)
       await api.register(invoiceRoutes)

@@ -1,8 +1,9 @@
+import { Toaster } from '@/components/feedback/Toaster'
 import { API_ON } from '@/api/client'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  BriefcaseBusiness, CalendarRange, ClipboardList, FolderCog, FolderKanban, Gauge, Info, LayoutGrid, Link2, LogOut,
-  BellRing, CalendarCheck, Clock, CalendarClock, ChartGantt, Crown, FlaskConical, Lock, TriangleAlert, Mail, Megaphone, Receipt, Send, Settings, ShieldAlert, SlidersHorizontal, SquareKanban, UserSearch, Users, UsersRound, Wallet, type LucideIcon,
+  BriefcaseBusiness, ChevronRight, CalendarRange, ClipboardList, FolderCog, FolderKanban, Gauge, Info, LayoutGrid, Link2, LogOut,
+  BellRing, CalendarCheck, Clock, CalendarClock, House, ChartGantt, Crown, FlaskConical, Lock, TriangleAlert, Mail, Megaphone, Receipt, Send, Settings, ShieldAlert, SlidersHorizontal, SquareKanban, UserSearch, Users, UsersRound, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useCan, useCurrentUser, useStore } from '@/store'
@@ -11,7 +12,7 @@ import { useBroadcastAutoResume } from '@/lib/broadcast'
 import { useStorageFailed } from '@/lib/safeStorage'
 import { useAuth } from '@/auth'
 import { useApiStatus } from '@/api/status'
-import { canOpen } from '@/lib/access'
+import { canOpen, needsProject } from '@/lib/access'
 import { NativeSelect } from '@/components/NativeSelect'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -20,21 +21,35 @@ import { BrandLogo, BRAND_NAME } from '@/components/brand/BrandLogo'
 
 interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; feature?: PmFeature | 'any' }
 interface Module {
-  id: 'projects' | 'hr' | 'pm' | 'mkt'
+  id: 'home' | 'hr' | 'pm' | 'mkt'
   icon: LucideIcon // first-layer rail shows an icon only; the title is the tooltip
   title: string
   base: string
   perm: Permission | null
   needsProject: boolean
   sections: { label: string; items: NavItem[] }[]
+  /** Extra path prefixes that belong to this module (Home owns several global pages). */
+  match?: string[]
+  /** One line under the title saying what kind of data this is. */
+  scope?: string
 }
 
 export const MODULES: Module[] = [
   {
-    id: 'projects', icon: Crown, title: 'Projects', base: '/projects', perm: null, needsProject: false,
+    id: 'home', icon: House, title: 'Home', base: '/home', perm: null, needsProject: false,
+    match: ['/projects', '/talent', '/attendance', '/settings'],
+    scope: 'Company-wide · not tied to one project',
     sections: [
-      { label: 'Overview', items: [{ to: '/projects', label: 'Portfolio', icon: LayoutGrid, end: true }] },
-      { label: 'Management', items: [{ to: '/projects/manage', label: 'Manage projects', icon: FolderCog }] },
+      { label: 'Overview', items: [
+        { to: '/home', label: 'Dashboard', icon: LayoutGrid, end: true },
+        { to: '/projects', label: 'All projects', icon: Crown, end: true },
+      ] },
+      { label: 'Company data', items: [
+        { to: '/talent', label: 'Talent Pool', icon: Users },
+        { to: '/attendance', label: 'Attendance', icon: Clock },
+        { to: '/projects/manage', label: 'Projects & clients', icon: FolderCog },
+      ] },
+      { label: 'Admin', items: [{ to: '/settings', label: 'Users, roles & settings', icon: Settings }] },
     ],
   },
   {
@@ -42,7 +57,6 @@ export const MODULES: Module[] = [
     sections: [
       { label: 'Recruitment', items: [
         { to: '/hr', label: 'Pipeline', icon: FolderKanban, end: true },
-        { to: '/hr/talent', label: 'Talent Pool', icon: Users },
         { to: '/hr/positions', label: 'Positions & Tests', icon: BriefcaseBusiness },
       ] },
       { label: 'Management', items: [
@@ -52,7 +66,7 @@ export const MODULES: Module[] = [
     ],
   },
   {
-    id: 'pm', icon: SquareKanban, title: 'Project Management', base: '/pm', perm: 'module.pm', needsProject: true,
+    id: 'pm', icon: SquareKanban, title: 'Delivery (PM)', base: '/pm', perm: 'module.pm', needsProject: true,
     sections: [
       { label: 'Overview', items: [
         { to: '/pm', label: 'All projects', icon: LayoutGrid, end: true },
@@ -76,6 +90,7 @@ export const MODULES: Module[] = [
   },
   {
     id: 'mkt', icon: Megaphone, title: 'Marketing', base: '/mkt', perm: 'module.mkt', needsProject: false,
+    scope: 'Company-wide leads and outreach',
     sections: [
       { label: 'Sales', items: [
         { to: '/mkt', label: 'Lead pipeline', icon: FolderKanban, end: true },
@@ -110,12 +125,16 @@ export function AppShell() {
   useBroadcastAutoResume()
   const storageFailed = useStorageFailed()
   const syncError = useApiStatus((s) => s.error)
-  const current = MODULES.find((m) => pathname === m.base || pathname.startsWith(m.base + '/'))
+  const within = (p: string) => pathname === p || pathname.startsWith(p + '/')
+  const current = MODULES.find((m) => within(m.base) || m.match?.some(within))
+  const onProjectPage = needsProject(pathname)
+  const activeProject = projects.find((p) => p.id === activeProjectId)
   // Every module stays in the rail; the ones this role can't open are shown locked.
   const locked = (path: string) => !canOpen(can, path)
   const features = (projects.find((p) => p.id === activeProjectId) ?? projects[0])?.pmFeatures
   const shown = (n: NavItem) => !n.feature || (n.feature === 'any' ? !!features && Object.values(features).some(Boolean) : !!features?.[n.feature])
   const sections = (current?.sections ?? []).map((sec) => ({ ...sec, items: sec.items.filter(shown) })).filter((sec) => sec.items.length)
+  const crumb = current?.sections.flatMap((x) => x.items).filter((n) => (n.end ? pathname === n.to : within(n.to))).sort((x, y) => y.to.length - x.to.length)[0]?.label
   const initials = user.name.split(/[\s(]/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 
   return (
@@ -128,9 +147,10 @@ export function AppShell() {
           </div>
         </RailTip>
         <div className="mb-3 h-px w-6 bg-border" />
-        <div className="flex flex-col gap-1.5">
-          {MODULES.map((m) => (
-            <RailTip key={m.id} label={<>{m.title}{locked(m.base) && ' (locked)'}{m.id === 'pm' && billingAlerts > 0 && ` · ${billingAlerts} billing item${billingAlerts === 1 ? '' : 's'} need action`}</>}>
+        <div className="flex flex-col items-center gap-1.5">
+          {MODULES.map((m, i) => (<div key={m.id} className="flex flex-col items-center gap-1.5">
+            {i === 1 && <div className="my-1.5 h-px w-6 bg-border" aria-hidden />}
+            <RailTip label={<>{m.title}{locked(m.base) && ' (locked)'}{m.id === 'pm' && billingAlerts > 0 && ` · ${billingAlerts} billing item${billingAlerts === 1 ? '' : 's'} need action`}</>}>
               <button
                 aria-label={m.title}
                 onClick={() => nav(m.base)}
@@ -147,19 +167,9 @@ export function AppShell() {
                 )}
               </button>
             </RailTip>
-          ))}
+          </div>))}
         </div>
         <div className="mt-auto flex flex-col items-center gap-2">
-          <RailTip label="Attendance: clock in / clock out">
-            <NavLink to="/attendance" aria-label="Attendance" className={({ isActive }) => cn('grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted', isActive && 'bg-muted text-foreground')}>
-              <Clock className="size-[18px]" />
-            </NavLink>
-          </RailTip>
-          <RailTip label="Roles & Settings">
-            <NavLink to="/settings" aria-label="Roles & Settings" className={({ isActive }) => cn('grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted', isActive && 'bg-muted text-foreground')}>
-              <Settings className="size-[18px]" />
-            </NavLink>
-          </RailTip>
           <div className="my-1 h-px w-6 bg-border" />
           <DropdownMenu>
             <RailTip label={<>{user.name} · {role.name}</>}>
@@ -185,14 +195,17 @@ export function AppShell() {
         <aside className="flex w-60 shrink-0 flex-col border-r bg-sidebar">
           <div className="border-b px-4 py-4">
             <div className="text-[15px] font-semibold tracking-tight">{current.title}</div>
-            {current.needsProject && (
-              <NativeSelect
-                className="mt-2 w-full"
-                value={activeProjectId}
-                onChange={setProject}
-                options={projects.filter((p) => p.status === 'active').map((p) => ({ value: p.id, label: p.name }))}
-              />
-            )}
+            {current.needsProject && onProjectPage ? (
+              <div className="mt-2 space-y-1">
+                <div className="text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">Project workspace</div>
+                <NativeSelect
+                  className="w-full"
+                  value={activeProjectId}
+                  onChange={setProject}
+                  options={projects.filter((p) => p.status === 'active').map((p) => ({ value: p.id, label: p.name }))}
+                />
+              </div>
+            ) : <div className="mt-0.5 text-xs text-muted-foreground">{current.scope ?? 'Across all projects'}</div>}
           </div>
           <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
             {sections.map((sec) => (
@@ -214,7 +227,7 @@ export function AppShell() {
               </div>
             ))}
           </nav>
-          <div className="border-t px-4 py-3 text-xs text-muted-foreground">{API_ON ? 'Projects & HR are saved on the server. Other modules are still stored in this browser.' : 'Mock data · stored in this browser'}</div>
+          {!API_ON && <div className="border-t px-4 py-3 text-xs text-muted-foreground">Demo mode · data stays in this browser</div>}
         </aside>
       )}
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -231,8 +244,18 @@ export function AppShell() {
             <button type="button" onClick={() => useApiStatus.getState().clear()} className="rounded px-2 py-0.5 text-xs font-medium underline underline-offset-4">Dismiss</button>
           </div>
         )}
+        {current && current.id !== 'home' && (
+          <div className="flex h-9 shrink-0 items-center gap-1.5 border-b px-5 text-xs text-muted-foreground">
+            {current.needsProject && onProjectPage && activeProject ? (
+              <><span className="font-medium text-foreground">{activeProject.name}</span><ChevronRight className="size-3" /></>
+            ) : <><span>Company-wide</span><ChevronRight className="size-3" /></>}
+            <span>{current.title}</span>
+            {crumb && <><ChevronRight className="size-3" /><span className="text-foreground">{crumb}</span></>}
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-hidden"><Outlet /></div>
       </main>
+      <Toaster />
     </div>
   )
 }

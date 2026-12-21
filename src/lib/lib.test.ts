@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseDelimited, toCsv } from '@/lib/csv'
 import { parseDate, parseSalary, parseTable } from '@/lib/importExport'
 import { addDays, daysBetween, occurrenceDates, periodLabel } from '@/lib/billing'
-import { canOpen, homeFor, requiredFor } from '@/lib/access'
+import { canOpen, homeFor, needsProject, requiredFor } from '@/lib/access'
 import { findTalent } from '@/lib/talent'
 import { DEFAULT_STAGES } from '@/lib/constants'
 import type { Permission, Schedule, Talent } from '@/types'
@@ -69,7 +69,11 @@ describe('access rules', () => {
   it('locks pages without the permission and picks a sensible landing page', () => {
     expect(canOpen(can('module.mkt'), '/pm/budget')).toBe(false)
     expect(canOpen(can('module.mkt'), '/mkt/email')).toBe(true)
-    expect(homeFor(can('module.mkt'))).toBe('/mkt')
+    expect(homeFor(can('module.mkt'))).toBe('/home') // everyone lands on the company Home
+    expect(canOpen(can('module.mkt'), '/talent')).toBe(false)
+    expect(needsProject('/hr/positions')).toBe(true)
+    expect(needsProject('/talent')).toBe(false)
+    expect(needsProject('/pm/billing')).toBe(false)
     expect(requiredFor('/pm/invoices/123')).toEqual(['pm.invoice'])
   })
 })
@@ -80,7 +84,8 @@ describe('talent matching', () => {
   ]
   it('matches by email ignoring case, then by phone digits', () => {
     expect(findTalent(pool, { name: 'x', email: 'rizky@MAIL.com', phone: '' })?.id).toBe('t1')
-    expect(findTalent(pool, { name: 'x', email: '', phone: '0811 0000 101' })).toBeUndefined() // different digits (leading 62)
+    expect(findTalent(pool, { name: 'x', email: '', phone: '0811 0000 101' })?.id).toBe('t1') // +62 and 0 prefix are the same number
+    expect(findTalent(pool, { name: 'x', email: '', phone: '0899 1234 567' })).toBeUndefined()
     expect(findTalent(pool, { name: 'y', email: '', phone: '62 811 0000 101' })?.id).toBe('t1')
     expect(findTalent(pool, { name: 'Someone Else', email: 'else@mail.com', phone: '' })).toBeUndefined()
   })

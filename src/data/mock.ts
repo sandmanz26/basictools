@@ -326,11 +326,11 @@ export const LEADS: Lead[] = [
 export const EMAIL_TEMPLATES: EmailTemplate[] = [
   {
     id: 'et1', name: 'Intro outreach', subject: 'Quick idea for {{company}}',
-    body: 'Hi {{firstName}},\n\nI came across {{company}} and thought we could help your team. Would you be open to a 15-minute call this week?\n\nBest regards,\n{{owner}}',
+    body: 'Dear {{greeting}},\n\nI came across {{company}} and thought we could help your team. Would you be open to a 15-minute call this week?\n\nBest regards,\n{{owner}}',
   },
   {
-    id: 'et2', name: 'Follow-up', subject: 'Following up, {{firstName}}',
-    body: 'Hi {{firstName}},\n\nJust checking in on my last note. Happy to share a short case study relevant to {{company}} if useful.\n\nBest regards,\n{{owner}}',
+    id: 'et2', name: 'Follow-up', subject: 'Following up, {{greeting}}',
+    body: 'Dear {{greeting}},\n\nJust checking in on my last note. Happy to share a short case study relevant to {{company}} if useful.\n\nBest regards,\n{{owner}}',
   },
 ]
 

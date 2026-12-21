@@ -47,6 +47,11 @@ export interface Talent {
   salaryMax: number | null
   arrangement: WorkArrangement
   notes: string
+  /** CV as a link (Drive, LinkedIn, SharePoint…). */
+  cvUrl?: string
+  /** Uploaded CV file: a server id in API mode, an IndexedDB key ("cv-…") in browser mode. */
+  cvFileId?: string
+  cvFileName?: string
   createdAt: string
 }
 
@@ -344,6 +349,8 @@ export interface PMCollections {
 export interface Lead {
   id: string
   name: string // contact person
+  /** "Bapak" / "Ibu" for emails; empty = unknown (written as "Bapak/Ibu"). */
+  salutation?: '' | 'Bapak' | 'Ibu'
   company: string
   title: string
   email: string

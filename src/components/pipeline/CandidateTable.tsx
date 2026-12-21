@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { useStore } from '@/store'
 import type { Candidate, Position, RoundResult, Stage } from '@/types'
 import { ARRANGEMENTS, RESULT_META, SOURCES, getRound, reschedules, stageTone } from '@/lib/constants'
+import { PositionCell } from './PositionCell'
 import { NumberCell, RangeCell, SelectCell, TextCell } from './cells'
 
 export interface ViewMode {
@@ -51,7 +52,6 @@ export function CandidateTable({
   )
 
   const ro = mode.readOnly
-  const posOpts = positions.map((p) => ({ value: p.id, label: p.title }))
   // "Reschedule" is an action, not a stored result: it archives the attempt and opens a new slot.
   const resultOpts = [
     ...(['pending', 'pass', 'fail', 'no_show'] as RoundResult[]).map((r) => ({ value: r, label: RESULT_META[r].label })),
@@ -101,7 +101,7 @@ export function CandidateTable({
                     <TextCell value={c.email} readOnly={ro} placeholder="email@domain.com" onCommit={(v) => updateCandidate(c.id, { email: v })} className="py-0.5 text-[11px] text-muted-foreground" />
                   )}
                 </td>
-                <td className={cell}><SelectCell value={c.positionId} options={posOpts} readOnly={ro} onChange={(v) => updateCandidate(c.id, { positionId: v })} placeholder="Select…" /></td>
+                <td className={cell}><PositionCell candidate={c} positions={positions} readOnly={ro} /></td>
                 <td className={cell}><SelectCell value={c.source} options={SOURCES.map((s) => ({ value: s, label: s }))} readOnly={ro} onChange={(v) => updateCandidate(c.id, { source: v })} /></td>
                 <td className={cell}>
                   <div className="flex items-center">

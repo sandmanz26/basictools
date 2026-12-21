@@ -7,6 +7,7 @@ const PortfolioPage = lazy(() => import('@/pages/PortfolioPage'))
 const ProjectsPage = lazy(() => import('@/pages/ProjectsPage'))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
 const AttendancePage = lazy(() => import('@/pages/AttendancePage'))
+const HomePage = lazy(() => import('@/pages/HomePage'))
 const SharePage = lazy(() => import('@/pages/SharePage'))
 const PipelinePage = lazy(() => import('@/pages/hr/PipelinePage'))
 const TalentPage = lazy(() => import('@/pages/hr/TalentPage'))
@@ -40,7 +41,7 @@ import { useAuth, useSessionUser } from '@/auth'
 import { useStore, useCan } from '@/store'
 import { Locked } from '@/components/Locked'
 import { NoProject } from '@/components/NoProject'
-import { canOpen, homeFor } from '@/lib/access'
+import { canOpen, homeFor, needsProject } from '@/lib/access'
 import type { PmFeature } from '@/types'
 
 /** Everything except login/register/share links needs a valid session. */
@@ -64,9 +65,6 @@ function Gate({ children }: { children: React.ReactNode }) {
   return noProjects && needsProject(pathname) ? <NoProject /> : <>{children}</>
 }
 
-/** Pages that work on the selected project. The project list, billing and the talent pool do not. */
-const needsProject = (path: string) =>
-  (path === '/hr' || path.startsWith('/hr/') ? path !== '/hr/talent' : path.startsWith('/pm/') && path !== '/pm/billing')
 
 /** Land on the first page the role may open. */
 function Home() {
@@ -99,7 +97,9 @@ export default function App() {
             <Route path="projects/manage" element={<ProjectsPage />} />
 
             <Route path="hr" element={<PipelinePage />} />
-            <Route path="hr/talent" element={<TalentPage />} />
+            <Route path="home" element={<HomePage />} />
+            <Route path="talent" element={<TalentPage />} />
+            <Route path="hr/talent" element={<Navigate to="/talent" replace />} />
             <Route path="hr/positions" element={<PositionsPage />} />
             <Route path="hr/sharing" element={<SharingPage />} />
             <Route path="hr/settings" element={<PipelineSettingsPage />} />

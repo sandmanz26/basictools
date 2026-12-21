@@ -1,7 +1,8 @@
 import type { Talent } from '@/types'
 
 const norm = (s: string) => s.trim().toLowerCase()
-const digits = (s: string) => s.replace(/\D/g, '')
+/** Digits only, with the Indonesian country code folded: +62 812… and 0812… are the same number. */
+export const digits = (s: string) => { const d = s.replace(/\D/g, ''); return d.startsWith('62') && d.length > 9 ? '0' + d.slice(2) : d }
 
 /** Find an existing pool entry for a person: email first, then phone, then same name when one side has no email. */
 export function findTalent(talents: Talent[], p: { name: string; email: string; phone: string }): Talent | undefined {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowRightCircle, Download, ExternalLink, Plus, Search, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react'
+import { ArrowRightCircle, Download, ExternalLink, FileText, FileUp, Plus, Search, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -8,6 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Dropdown } from '@/components/Dropdown'
 import { ColumnsMenu } from '@/components/ColumnsMenu'
 import { ImportDialog } from '@/components/ImportDialog'
+import { CvImportDialog } from '@/components/CvImportDialog'
+import { CvField } from '@/components/CvField'
 import { NumberInput } from '@/components/NumberInput'
 import { ProcessTalentDialog } from '@/components/ProcessTalentDialog'
 import { Multi } from '@/components/pipeline/FilterBar'
@@ -56,6 +58,7 @@ export default function TalentPage() {
   const [salaryMax, setSalaryMax] = useState<number | null>(null)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [importing, setImporting] = useState(false)
+  const [fromCv, setFromCv] = useState(false)
   const [processing, setProcessing] = useState<string[]>([])
 
   const membership = useMemo(() => {
@@ -106,6 +109,7 @@ export default function TalentPage() {
         </div>
         <div className="flex gap-2">
           {!ro && <Button variant="outline" onClick={() => setImporting(true)}><Upload /> Import</Button>}
+          {!ro && <Button variant="outline" onClick={() => setFromCv(true)}><FileUp /> Add from CV</Button>}
           {!ro && <Button onClick={() => addTalent()}><Plus /> Add talent</Button>}
         </div>
       </div>
@@ -192,7 +196,17 @@ export default function TalentPage() {
                   <td className={cn(td, 'sticky left-0 z-10 bg-background group-hover:bg-muted')}>
                     <Tick checked={sel.has(t.id)} onCheckedChange={() => toggle(t.id)} aria-label={`Select ${t.name}`} />
                   </td>
-                  <td className={cn(td, 'sticky left-11 z-10 bg-background group-hover:bg-muted')}><TextCell value={t.name} readOnly={ro} className="font-medium" onCommit={(v) => patch(t, { name: v })} /></td>
+                  <td className={cn(td, 'sticky left-11 z-10 bg-background group-hover:bg-muted')}>
+                    <div className="flex items-center pr-1">
+                      <div className="min-w-0 flex-1"><TextCell value={t.name} readOnly={ro} className="font-medium" onCommit={(v) => patch(t, { name: v })} /></div>
+                      <Popover>
+                        <PopoverTrigger render={<button type="button" title={t.cvFileId || t.cvUrl ? 'CV' : 'Add CV'} className={cn('grid size-6 shrink-0 place-items-center rounded-md hover:bg-muted', t.cvFileId || t.cvUrl ? 'text-foreground' : 'text-muted-foreground/40 hover:text-muted-foreground')} />}>
+                          <FileText className="size-3.5" />
+                        </PopoverTrigger>
+                        <PopoverContent align="start" className="w-80 space-y-2"><div className="text-sm font-medium">CV · {t.name}</div><CvField talentId={t.id} readOnly={ro} /></PopoverContent>
+                      </Popover>
+                    </div>
+                  </td>
                   {show('email') && <td className={td}><TextCell value={t.email} readOnly={ro} placeholder="email@domain.com" onCommit={(v) => patch(t, { email: v })} /></td>}
                   {show('phone') && <td className={td}><TextCell value={t.phone} readOnly={ro} onCommit={(v) => patch(t, { phone: v })} /></td>}
                   {show('skills') && <td className={td}><TextCell value={t.skills} readOnly={ro} placeholder="React, Go, Figma…" onCommit={(v) => patch(t, { skills: v })} /></td>}
@@ -252,6 +266,7 @@ export default function TalentPage() {
           </tbody>
         </table>
       </div>
+      {fromCv && <CvImportDialog onClose={() => setFromCv(false)} />}
       <ImportDialog open={importing} onOpenChange={setImporting} kind="pool" />
       <ProcessTalentDialog talentIds={processing} onClose={() => setProcessing([])} onDone={() => setSel(new Set())} />
     </div>

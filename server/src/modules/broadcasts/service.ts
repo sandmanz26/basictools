@@ -1,3 +1,4 @@
+import { contactVars } from './render.js'
 import { and, eq, ilike, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '../../db/client.js'
@@ -63,7 +64,7 @@ export async function selectAudience(db: Db, f: AudienceFilters): Promise<Audien
         leadId: l.id,
         email,
         name,
-        merge: { name, firstName: name.split(/\s+/)[0] ?? '', company: l.company, title: l.title, owner: l.owner },
+        merge: { ...contactVars(name, l.salutation), company: l.company, title: l.title, owner: l.owner },
       })
     }
   }

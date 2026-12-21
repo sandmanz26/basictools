@@ -27,6 +27,7 @@ export const toTalent = (t: Rec): Talent => ({
   id: t.id as string, name: t.name as string, email: t.email as string, phone: t.phone as string, source: t.source as string,
   skills: t.skills as string, portfolio: (t.portfolio as string) || undefined, salaryMin: (t.salaryMin ?? null) as number | null,
   salaryMax: (t.salaryMax ?? null) as number | null, arrangement: t.arrangement as Talent['arrangement'], notes: t.notes as string,
+  cvUrl: (t.cvUrl as string) || undefined, cvFileId: (t.cvFileId as string | null) || undefined, cvFileName: (t.cvFileName as string) || undefined,
   createdAt: String(t.createdAt).slice(0, 10),
 })
 export const toCandidate = (c: Rec): Candidate => ({
@@ -41,6 +42,10 @@ export const toCandidate = (c: Rec): Candidate => ({
 const pick = (o: Rec, keys: readonly string[]): Rec => {
   const out: Rec = {}
   for (const k of keys) if (k in o) out[k] = o[k]
+  // Cleared CV fields must reach the server as an explicit empty value, not be dropped from the JSON.
+  if ('cvFileId' in out && !out.cvFileId) out.cvFileId = null
+  if ('cvUrl' in out && !out.cvUrl) out.cvUrl = ''
+  if ('cvFileName' in out && !out.cvFileName) out.cvFileName = ''
   return out
 }
 const nullIfEmpty = (o: Rec, keys: readonly string[]): Rec => {
@@ -139,7 +144,7 @@ export const pushPosition = {
   questions: (id: string, qs: TestQuestion[], apply: (p: Position) => void) => enqueue(id, async () => apply(toPosition(await put<Rec>(`/positions/${id}/questions`, questionsBody(qs))))),
 }
 
-const TALENT_FIELDS = ['name', 'email', 'phone', 'source', 'skills', 'portfolio', 'salaryMin', 'salaryMax', 'arrangement', 'notes'] as const
+const TALENT_FIELDS = ['name', 'email', 'phone', 'source', 'skills', 'portfolio', 'salaryMin', 'salaryMax', 'arrangement', 'notes', 'cvUrl', 'cvFileId', 'cvFileName'] as const
 export const pushTalent = {
   create: (t: Talent) => enqueue(t.id, () => post('/talents', { id: t.id, ...pick(t as unknown as Rec, TALENT_FIELDS), portfolio: t.portfolio ?? '' })),
   update: (id: string, t: Partial<Talent>) => debounced(id, 'talent', pick(t as Rec, TALENT_FIELDS), (b) => patch(`/talents/${id}`, b)),

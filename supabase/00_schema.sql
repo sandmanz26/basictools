@@ -696,3 +696,22 @@ ALTER TABLE "attendance" ADD CONSTRAINT "attendance_edited_by_users_id_fk" FOREI
 CREATE UNIQUE INDEX "attendance_one_open_uq" ON "attendance" USING btree ("user_id") WHERE "attendance"."status" = 'open';
 CREATE INDEX "attendance_user_in_idx" ON "attendance" USING btree ("user_id","clock_in");
 CREATE INDEX "attendance_in_idx" ON "attendance" USING btree ("clock_in");
+-- ===== 0006_cv_files.sql =====
+CREATE TABLE "cv_files" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"name" varchar(255) NOT NULL,
+	"content_type" varchar(120) NOT NULL,
+	"size" integer NOT NULL,
+	"data" "bytea" NOT NULL,
+	"sha256" varchar(64) NOT NULL,
+	"created_by" uuid,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE "talents" ADD COLUMN "cv_url" varchar(1000) DEFAULT '' NOT NULL;
+ALTER TABLE "talents" ADD COLUMN "cv_file_id" uuid;
+ALTER TABLE "talents" ADD COLUMN "cv_file_name" varchar(255) DEFAULT '' NOT NULL;
+ALTER TABLE "talents" ADD CONSTRAINT "talents_cv_file_id_cv_files_id_fk" FOREIGN KEY ("cv_file_id") REFERENCES "public"."cv_files"("id") ON DELETE set null ON UPDATE no action;
+-- ===== 0007_salutation_and_hr_guards.sql =====
+ALTER TABLE "leads" ADD COLUMN "salutation" varchar(10) DEFAULT '' NOT NULL;
+CREATE UNIQUE INDEX "candidates_project_talent_uq" ON "candidates" USING btree ("project_id","talent_id") WHERE "candidates"."talent_id" is not null;

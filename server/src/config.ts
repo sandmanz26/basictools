@@ -68,6 +68,9 @@ const schema = z
     MS_LOGIN_CLIENT_ID: opt(z.string()),
     /** Optional allow-list of Entra tenant IDs (comma separated). Empty = any work or school tenant. */
     MS_LOGIN_TENANTS: csv,
+    /** Optional: read uploaded CVs with Claude for better auto-fill. Empty = simple built-in reading in the browser. */
+    ANTHROPIC_API_KEY: opt(z.string()),
+    CV_AI_MODEL: z.string().default('claude-haiku-5-5'),
 
     /** Shared secret for the scheduled tick (/api/v1/cron/broadcast). Unset = that endpoint is switched off. */
     CRON_SECRET: opt(z.string().min(32, 'CRON_SECRET must be at least 32 characters')),

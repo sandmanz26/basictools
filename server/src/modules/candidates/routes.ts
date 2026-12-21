@@ -11,6 +11,9 @@ import { dropSalaryInput, stripSalary } from '../../lib/salary.js'
 import { todayStr } from '../../lib/dates.js'
 import { TalentIndex, type PersonKey } from '../../lib/talent.js'
 import { auth, guard } from '../../plugins/authz.js'
+import { assertEmailFree, assertSalaryRange } from '../talents/guards.js'
+
+const isUnique = (e: unknown) => (e as { code?: string; cause?: { code?: string } })?.code === '23505' || (e as { cause?: { code?: string } })?.cause?.code === '23505'
 import { applyReschedule, applyRoundResult, emptyRound } from './logic.js'
 import {
   archiveBody, candidateCreate, candidateListQuery, candidateOut, candidateUpdate, fromTalentsBody, moveBody, rescheduleBody, resultBody, roundParams, roundPatch,
@@ -65,6 +68,7 @@ export const candidateRoutes: FastifyPluginAsyncZod = async (app) => {
     const stage = project.stages.find((s) => s.id === req.body.stage) ?? project.stages[0]
     if (!stage) throw badRequest('The project has no stages.')
     const input = dropSalaryInput(req.body, a.can('salary.view'))
+    assertSalaryRange(input.salaryMin, input.salaryMax)
     const row = await db.transaction(async (tx) => {
       const pool = await tx.select({ id: talents.id, name: talents.name, email: talents.email, phone: talents.phone }).from(talents)
       // An explicit talentId means the web app already decided: link to that pool entry, or create it with that id.
@@ -86,6 +90,7 @@ export const candidateRoutes: FastifyPluginAsyncZod = async (app) => {
         .insert(candidates)
         .values({ ...rest, projectId: project.id, talentId: talentId ?? null, stage: stage.id, nextStep: nextStep ?? stage.nextStep })
         .returning()
+        .catch((e: unknown) => { throw isUnique(e) ? conflict('This person is already a candidate in this project.', 'DUPLICATE_CANDIDATE') : e })
       if (!c) throw new Error('candidate insert failed')
       return c
     })
@@ -107,9 +112,14 @@ export const candidateRoutes: FastifyPluginAsyncZod = async (app) => {
         projectId: project.id, talentId: t.id, positionId: req.body.positionId, name: t.name, email: t.email, phone: t.phone, source: t.source,
         salaryMin: t.salaryMin, salaryMax: t.salaryMax, arrangement: t.arrangement, notes: t.notes, stage: stage.id, nextStep: req.body.nextStep ?? stage.nextStep,
       }))
-    for (let i = 0; i < rows.length; i += 500) await db.insert(candidates).values(rows.slice(i, i + 500))
-    await audit(db, req, { action: 'candidate.add_from_talents', entity: 'project', entityId: project.id, meta: { added: rows.length } })
-    return { added: rows.length, skipped: ids.length - rows.length }
+    // The unique index decides under parallel requests (double click, two HR users): conflicts are skipped.
+    let added = 0
+    for (let i = 0; i < rows.length; i += 500) {
+      const ins = await db.insert(candidates).values(rows.slice(i, i + 500)).onConflictDoNothing().returning({ id: candidates.id })
+      added += ins.length
+    }
+    await audit(db, req, { action: 'candidate.add_from_talents', entity: 'project', entityId: project.id, meta: { added } })
+    return { added, skipped: ids.length - added }
   })
 
   app.patch('/candidates/:id', { onRequest: edit, schema: { tags, summary: 'Edit candidate fields (not stage or rounds)', params: idParam, body: candidateUpdate, response: { 200: candidateOut } } }, async (req) => {
@@ -117,6 +127,8 @@ export const candidateRoutes: FastifyPluginAsyncZod = async (app) => {
     const cur = await getCandidate(req.params.id)
     await assertPosition(req.body.positionId, cur.projectId)
     const patch = dropSalaryInput(req.body, a.can('salary.view'))
+    assertSalaryRange(patch.salaryMin !== undefined ? patch.salaryMin : cur.salaryMin, patch.salaryMax !== undefined ? patch.salaryMax : cur.salaryMax)
+    if (patch.email !== undefined && cur.talentId) await assertEmailFree(db, patch.email, cur.talentId)
     const shared = { ...(patch.name !== undefined ? { name: patch.name } : {}), ...(patch.email !== undefined ? { email: patch.email } : {}), ...(patch.phone !== undefined ? { phone: patch.phone } : {}) }
     const row = await db.transaction(async (tx) => {
       const [updated] = Object.keys(patch).length ? await tx.update(candidates).set(patch).where(eq(candidates.id, cur.id)).returning() : [cur]

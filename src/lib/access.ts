@@ -8,6 +8,7 @@ export const ROUTE_ACCESS: Record<string, Permission[]> = {
   '/projects': ['module.hr', 'module.pm'],
   '/projects/manage': ['projects.manage'],
 
+  '/talent': ['module.hr'],
   '/hr': ['module.hr'],
   '/hr/sharing': ['share.manage'],
   '/hr/settings': ['projects.manage'],
@@ -37,7 +38,11 @@ export const canOpen = (can: (p: Permission) => boolean, path: string) => {
 }
 
 /** First page the role may open, used for the landing redirect. */
-export function homeFor(can: (p: Permission) => boolean) {
-  for (const p of ['/projects', '/hr', '/pm', '/mkt', '/settings']) if (canOpen(can, p)) return p
-  return '/settings'
+export function homeFor(_can?: (p: Permission) => boolean) {
+  return '/home'
 }
+
+/** Pages that work on the selected project (they show the project picker). Home pages, the project list and billing do not. */
+export const needsProject = (path: string) =>
+  path === '/hr' || (path.startsWith('/hr/') ) || (path.startsWith('/pm/') && path !== '/pm/billing')
+

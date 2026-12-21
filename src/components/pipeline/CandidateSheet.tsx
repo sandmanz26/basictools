@@ -1,3 +1,5 @@
+import { PositionCell } from './PositionCell'
+import { CvField } from '@/components/CvField'
 import { useState } from 'react'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Label } from '@/components/ui/label'
@@ -59,7 +61,7 @@ export function CandidateSheet({
                   </>
                 )}
                 <Field label="Position">
-                  <SelectCell value={c.positionId} options={positions.map((p) => ({ value: p.id, label: p.title }))} readOnly={ro} onChange={(v) => updateCandidate(c.id, { positionId: v })} />
+                  <PositionCell candidate={c} positions={positions} readOnly={ro} placeholder="No position" />
                 </Field>
                 <Field label="Source"><SelectCell value={c.source} options={SOURCES.map((s) => ({ value: s, label: s }))} readOnly={ro} onChange={(v) => updateCandidate(c.id, { source: v })} /></Field>
                 <Field label="Working arrangement"><SelectCell value={c.arrangement} options={ARRANGEMENTS.map((a) => ({ value: a, label: a }))} readOnly={ro} onChange={(v) => updateCandidate(c.id, { arrangement: v as typeof c.arrangement })} /></Field>
@@ -74,6 +76,7 @@ export function CandidateSheet({
                 )}
                 <Field label="HR owner"><TextCell value={c.owner} readOnly={ro} onCommit={(v) => updateCandidate(c.id, { owner: v })} /></Field>
               </div>
+              {mode.showContact && <Field label="CV"><CvField talentId={c.talentId} readOnly={ro} /></Field>}
               <Field label="Next step"><TextCell value={c.nextStep} readOnly={ro} onCommit={(v) => updateCandidate(c.id, { nextStep: v })} /></Field>
 
               {stages.filter((r) => r.interview).map((r) => {

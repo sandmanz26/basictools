@@ -1,0 +1,2 @@
+ALTER TABLE "leads" ADD COLUMN "salutation" varchar(10) DEFAULT '' NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "candidates_project_talent_uq" ON "candidates" USING btree ("project_id","talent_id") WHERE "candidates"."talent_id" is not null;

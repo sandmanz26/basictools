@@ -1,3 +1,4 @@
+import { assertSalaryRange } from '../talents/guards.js'
 import { and, asc, count, desc, eq, ilike, inArray, sql } from 'drizzle-orm'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
@@ -104,6 +105,7 @@ export const positionRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post('/projects/:id/positions', { onRequest: guard('positions.edit'), schema: { tags, summary: 'Create a position', params: idParam, body: positionCreate, response: { 201: positionOut } } }, async (req, reply) => {
     const a = auth(req)
     await ensureProject(req.params.id)
+    assertSalaryRange(req.body.salaryMin, req.body.salaryMax)
     const [row] = await db.insert(positions).values({ ...dropSalaryInput(req.body, a.can('salary.view')), projectId: req.params.id }).returning({ id: positions.id })
     if (!row) throw new Error('position insert failed')
     await audit(db, req, { action: 'position.create', entity: 'position', entityId: row.id })
@@ -114,6 +116,10 @@ export const positionRoutes: FastifyPluginAsyncZod = async (app) => {
     const a = auth(req)
     await one(req.params.id, a.can)
     const patch = dropSalaryInput(req.body, a.can('salary.view'))
+    if (patch.salaryMin !== undefined || patch.salaryMax !== undefined) {
+      const [cur] = await db.select({ min: positions.salaryMin, max: positions.salaryMax }).from(positions).where(eq(positions.id, req.params.id)).limit(1)
+      assertSalaryRange(patch.salaryMin !== undefined ? patch.salaryMin : cur?.min, patch.salaryMax !== undefined ? patch.salaryMax : cur?.max)
+    }
     if (Object.keys(patch).length) await db.update(positions).set(patch).where(eq(positions.id, req.params.id))
     await audit(db, req, { action: 'position.update', entity: 'position', entityId: req.params.id })
     return one(req.params.id, a.can)

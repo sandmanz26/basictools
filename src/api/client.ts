@@ -83,3 +83,11 @@ export const post = <T>(path: string, body?: unknown) => api<T>('POST', path, bo
 export const patch = <T>(path: string, body?: unknown) => api<T>('PATCH', path, body)
 export const put = <T>(path: string, body?: unknown) => api<T>('PUT', path, body)
 export const del = <T>(path: string) => api<T>('DELETE', path)
+
+/** GET a file (with the session token, refreshing it once if needed). */
+export async function getBlob(path: string): Promise<Blob> {
+  let res = await send('GET', path, undefined, {}, accessToken)
+  if (res.status === 401 && (await refreshSession())) res = await send('GET', path, undefined, {}, accessToken)
+  if (!res.ok) throw await toError(res)
+  return res.blob()
+}

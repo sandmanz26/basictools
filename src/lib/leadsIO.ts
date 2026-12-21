@@ -1,12 +1,14 @@
 import type { FieldDef, Lead, Stage } from '@/types'
 import { LEAD_BUILTIN_COLUMNS } from '@/lib/constants'
 import { parseDate } from '@/lib/importExport'
+import { parseSalutation, splitNamePrefix } from '@/lib/salutation'
 
 const clean = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
 
 const ALIASES: Record<string, string[]> = {
   company: ['company', 'perusahaan', 'organization', 'account'],
   name: ['contact', 'name', 'nama', 'contact name', 'full name'],
+  salutation: ['bapak/ibu', 'salutation', 'sapaan', 'panggilan', 'title prefix', 'gender', 'jenis kelamin', 'mr/ms'],
   title: ['job title', 'title', 'jabatan', 'position'],
   email: ['email', 'e-mail', 'email address'],
   phone: ['phone', 'telepon', 'no hp', 'mobile', 'phone number'],
@@ -38,7 +40,7 @@ export function leadsToTable(leads: Lead[], stages: Stage[], fields: FieldDef[])
   const stageLabel = (id: string) => stages.find((s) => s.id === id)?.label ?? id
   const head = [...LEAD_BUILTIN_COLUMNS.map((c) => c.label), 'Unsubscribed', ...fields.map((f) => f.label)]
   const rows = leads.map((l) => [
-    l.company, l.name, l.title, l.email, l.phone, stageLabel(l.stage), l.value ?? '', l.source, l.owner, l.tags,
+    l.company, l.name, l.salutation ?? '', l.title, l.email, l.phone, stageLabel(l.stage), l.value ?? '', l.source, l.owner, l.tags,
     l.nextAction, l.nextActionDate, l.lastContactAt, l.createdAt, l.notes, l.unsubscribed ? 'yes' : '',
     ...fields.map((f) => l.custom?.[f.id] ?? ''),
   ])
@@ -47,7 +49,7 @@ export function leadsToTable(leads: Lead[], stages: Stage[], fields: FieldDef[])
 
 export const leadTemplate = (fields: FieldDef[]) => [
   [...LEAD_BUILTIN_COLUMNS.map((c) => c.label), 'Unsubscribed', ...fields.map((f) => f.label)],
-  ['PT Contoh Maju', 'Budi Santoso', 'CTO', 'budi@contoh.co.id', '0812 0000 0000', 'New lead', 150000000, 'Website', 'Tika (Marketing)', 'enterprise, fintech', 'Send intro email', '2026-12-01', '', '', 'Met at expo', '', ...fields.map(() => '')],
+  ['PT Contoh Maju', 'Budi Santoso', 'Bapak', 'CTO', 'budi@contoh.co.id', '0812 0000 0000', 'New lead', 150000000, 'Website', 'Tika (Marketing)', 'enterprise, fintech', 'Send intro email', '2026-12-01', '', '', 'Met at expo', '', ...fields.map(() => '')],
 ]
 
 export interface LeadParse {
@@ -91,12 +93,16 @@ export function parseLeads(rows: string[][], stages: Stage[], fields: FieldDef[]
         case 'value': rec.value = parseValue(v); break
         case 'stage': { const id = stageOf(v); if (id) rec.stage = id; break }
         case 'nextActionDate': case 'lastContactAt': case 'createdAt': { const d = parseDate(v); if (d) (rec as Record<string, unknown>)[k] = d; break }
+        case 'salutation': { const s = parseSalutation(v); if (s) rec.salutation = s; break }
         case 'unsubscribed': rec.unsubscribed = /^(y|yes|ya|true|1)$/i.test(v); break
         default: (rec as Record<string, unknown>)[k] = v
       }
     })
     if (!rec.name && !rec.company && !rec.email) { out.invalidRows++; continue }
     if (!rec.name) rec.name = rec.company || rec.email
+    // "Bpk. Budi" in the name column: keep the bare name and remember the salutation.
+    const split = splitNamePrefix(rec.name ?? '')
+    if (split.salutation && split.name) { rec.name = split.name; rec.salutation ??= split.salutation }
     out.records.push(rec)
   }
   out.unknownStages = [...unknown]

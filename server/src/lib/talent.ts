@@ -5,7 +5,8 @@ export interface PersonKey {
 }
 
 const norm = (s: string) => s.trim().toLowerCase()
-const digits = (s: string) => s.replace(/\D/g, '')
+/** Digits only, with the Indonesian country code folded: +62 812… and 0812… are the same number. */
+export const digits = (s: string) => { const d = s.replace(/\D/g, ''); return d.startsWith('62') && d.length > 9 ? '0' + d.slice(2) : d }
 
 /**
  * Pool lookup with the same semantics as the frontend findTalent (src/lib/talent.ts):

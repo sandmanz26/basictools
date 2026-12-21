@@ -72,6 +72,7 @@ const updateIn = z.object({
 // ---------- Marketing ----------
 const leadIn = z.object({
   name: z.string().trim().max(200).default(''),
+  salutation: z.enum(['', 'Bapak', 'Ibu']).default(''),
   company: z.string().trim().max(200).default(''),
   title: z.string().trim().max(200).default(''),
   email: emailOrEmpty.default(''),

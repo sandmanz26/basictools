@@ -108,6 +108,8 @@ export const shareRoutes: FastifyPluginAsyncZod = async (app) => {
     const cur = await getRow(req.params.id)
     const { password, ...fields } = req.body
     if (fields.showSalary && !a.can('salary.view')) throw forbidden('You need salary access to publish salary data.')
+    // A link that already shows salaries may only be changed by someone who may see salaries (no widening its reach).
+    if (cur.showSalary && !a.can('salary.view') && Object.keys(req.body).some((k) => k !== 'enabled')) throw forbidden('This link shows salaries. Only someone with salary access can change it (you may still disable it).')
     if (fields.positionIds) await checkPositions(cur.projectId, fields.positionIds)
     const access = fields.access ?? cur.access
     let passwordHash: string | null | undefined

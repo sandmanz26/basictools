@@ -43,6 +43,20 @@
       "when": 1797484499891,
       "tag": "0005_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797815382736,
+      "tag": "0006_cv_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797818950847,
+      "tag": "0007_salutation_and_hr_guards",
+      "breakpoints": true
     }
   ]
 }

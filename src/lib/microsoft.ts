@@ -1,3 +1,4 @@
+import { salutationVars } from '@/lib/salutation'
 import { PublicClientApplication, InteractionRequiredAuthError, type AccountInfo } from '@azure/msal-browser'
 import type { Lead, MsConfig } from '@/types'
 
@@ -139,7 +140,7 @@ export function friendlyMsError(raw: string): string {
 
 /** Fill {{name}}, {{firstName}}, {{company}}, {{title}}, {{owner}} from a lead. Unknown variables are left visible. */
 export function merge(text: string, l: Lead): string {
-  return fill(text, { name: l.name, firstName: l.name.trim().split(/\s+/)[0] ?? '', company: l.company, title: l.title, owner: l.owner })
+  return fill(text, { name: l.name, ...salutationVars(l.name, l.salutation), company: l.company, title: l.title, owner: l.owner })
 }
 
 /** Replace {{variables}} from a plain map. Unknown variables are left visible. */
@@ -147,7 +148,8 @@ export function fill(text: string, vars: Record<string, string>): string {
   return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in vars ? vars[k] : m))
 }
 
-export const MERGE_FIELDS = ['name', 'firstName', 'company', 'title', 'owner']
+/** {{greeting}} = "Bapak Budi" / "Ibu Sari" ("Bapak/Ibu" when unknown); {{salutation}} = "Bapak" / "Ibu" / "Bapak/Ibu". */
+export const MERGE_FIELDS = ['greeting', 'salutation', 'name', 'firstName', 'company', 'title', 'owner']
 
 
 // ---------- Test tools: parallel sending and reading the inbox ----------
