@@ -33,14 +33,14 @@ export const ROLES: Role[] = [
     id: 'r-hr',
     name: 'HR Recruiter',
     description: 'Runs the pipeline day to day',
-    permissions: { ...allPerms(true), 'roles.manage': false, 'pm.edit': false, 'pm.invoice': false, 'module.mkt': false, 'mkt.edit': false, 'mkt.send': false },
+    permissions: { ...allPerms(true), 'roles.manage': false, 'module.pm': false, 'pm.edit': false, 'pm.invoice': false, 'module.mkt': false, 'mkt.edit': false, 'mkt.send': false },
   },
   {
     id: 'r-pm',
     name: 'Project Manager',
-    description: 'Runs delivery; sees hiring read-only',
+    description: 'Runs delivery',
     permissions: {
-      ...allPerms(false), 'module.hr': true, 'module.pm': true, 'pm.edit': true, 'projects.manage': true, 'positions.edit': true,
+      ...allPerms(false), 'module.pm': true, 'pm.edit': true, 'projects.manage': true,
     },
   },
   {

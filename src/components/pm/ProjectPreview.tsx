@@ -3,7 +3,7 @@ import { ArrowRight, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { HealthBadge, PriorityBadge, Progress } from '@/components/pm/ui'
-import { useStore } from '@/store'
+import { useCan, useStore } from '@/store'
 import { INVOICE_STATUS, PHASES, daysBetween, effectiveStatus, fieldsOf, billedTotals, invoiceTotal, money, outstanding, riskScore, riskTone, todayStr } from '@/lib/pm'
 import { curOf, fmtCompact, fmtTotals } from '@/lib/money'
 import { fmtDate } from '@/lib/constants'
@@ -15,6 +15,7 @@ const Row = ({ k, children }: { k: string; children: React.ReactNode }) => (
 
 /** Quick look at a project from the list, without leaving the page. */
 export function ProjectPreview({ projectId, onClose }: { projectId: string | null; onClose: () => void }) {
+  const hr = useCan()('module.hr') // hiring numbers only for people who may open HR
   const { projects, invoices, tasks, risks, milestones, updates, candidates, positions, setProject } = useStore()
   const nav = useNavigate()
   const p = projects.find((x) => x.id === projectId)
@@ -111,7 +112,7 @@ export function ProjectPreview({ projectId, onClose }: { projectId: string | nul
                   </section>
                 )}
 
-                <section className="text-sm text-muted-foreground">Hiring: {cs.filter((c) => won.has(c.stage)).length} of {headcount} hired · {cs.filter((c) => !won.has(c.stage) && !lost.has(c.stage)).length} in pipeline</section>
+                {hr && <section className="text-sm text-muted-foreground">Hiring: {cs.filter((c) => won.has(c.stage)).length} of {headcount} hired · {cs.filter((c) => !won.has(c.stage) && !lost.has(c.stage)).length} in pipeline</section>}
 
                 <div className="flex flex-wrap gap-2 border-t pt-4">
                   <Button onClick={() => go('/pm/dashboard')}>Open dashboard <ArrowRight /></Button>

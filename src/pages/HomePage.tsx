@@ -63,7 +63,7 @@ export default function HomePage() {
                   <div key={p.id} className={cn('flex flex-wrap items-center gap-3 px-4 py-3', i > 0 && 'border-t')}>
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{p.name}</div>
-                      <div className="truncate text-xs text-muted-foreground">{p.info?.client || p.description || '—'} · {pos} open positions · {cands} candidates</div>
+                      <div className="truncate text-xs text-muted-foreground">{p.info?.client || p.description || '—'}{canOpen(can, '/hr') && <> · {pos} open positions · {cands} candidates</>}</div>
                     </div>
                     <div className="flex gap-1.5">
                       {canOpen(can, '/hr') && <WsButton icon={FolderKanban} label="Hiring" onClick={() => goWorkspace(p.id, '/hr')} />}

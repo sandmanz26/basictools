@@ -1,16 +1,17 @@
 import { Link } from 'react-router-dom'
 import { Card, HealthBadge, PageHeader, Progress, PriorityBadge, pageCls } from '@/components/pm/ui'
-import { useStore } from '@/store'
+import { useCan, useStore } from '@/store'
 import { PHASES, fieldsOf, money } from '@/lib/pm'
 import { fmtDate } from '@/lib/constants'
 
-/** All projects at a glance — the shared view for HR and PM. */
+/** All projects at a glance — delivery health, plus hiring for people who may open HR. */
 export default function PortfolioPage() {
   const { projects, candidates, positions, tasks, risks, budget, setProject } = useStore()
+  const hr = useCan()('module.hr') // hiring numbers only for people who may open HR
   return (
     <div className={pageCls}>
       <div className="mx-auto max-w-6xl space-y-5">
-        <PageHeader title="Portfolio" desc="Every project with its delivery health and hiring progress. HR and PM both work from these projects." />
+        <PageHeader title="Portfolio" desc="Every project with its delivery health and progress." />
         <div className="grid gap-4 md:grid-cols-2">
           {projects.map((p) => {
             const doneIds = new Set(p.pmStages.filter((x) => x.type === 'won').map((x) => x.id))
@@ -45,16 +46,16 @@ export default function PortfolioPage() {
                     <Progress value={prog} />
                     <div className="text-xs text-muted-foreground">{pt.length} tasks · {openRisks} open risks · {money(actual)} / {money(planned)}</div>
                   </div>
-                  <div className="space-y-2 rounded-lg bg-muted/40 p-3">
+                  {hr && <div className="space-y-2 rounded-lg bg-muted/40 p-3">
                     <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">HR · hiring</div>
                     <div className="flex justify-between text-sm"><span>Hired</span><b>{hired}/{headcount}</b></div>
                     <Progress value={headcount ? (hired / headcount) * 100 : 0} tone="bg-emerald-500" />
                     <div className="text-xs text-muted-foreground">{flight} in pipeline · {cs.length} candidates · {pos.length} positions</div>
-                  </div>
+                  </div>}
                 </div>
                 <div className="mt-4 flex gap-3 text-sm">
                   <Link className="font-medium underline-offset-4 hover:underline" to="/pm/info" onClick={() => setProject(p.id)}>Open project info</Link>
-                  <Link className="font-medium underline-offset-4 hover:underline" to="/hr" onClick={() => setProject(p.id)}>Open hiring pipeline</Link>
+                  {hr && <Link className="font-medium underline-offset-4 hover:underline" to="/hr" onClick={() => setProject(p.id)}>Open hiring pipeline</Link>}
                 </div>
               </Card>
             )

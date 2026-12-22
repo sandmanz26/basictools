@@ -5,10 +5,10 @@ import type { Permission } from '@/types'
  * otherwise the page is locked (see <Locked/>). Longest matching prefix wins.
  */
 export const ROUTE_ACCESS: Record<string, Permission[]> = {
-  '/projects': ['module.hr', 'module.pm'],
+  '/projects': ['module.pm'],
   '/company/projects': ['projects.manage', 'module.hr', 'module.pm'],
-  '/company/clients': ['projects.manage', 'module.pm', 'pm.invoice'],
-  '/company/roles': ['positions.edit', 'module.hr', 'module.pm'],
+  '/company/clients': ['module.pm', 'pm.invoice'],
+  '/company/roles': ['module.hr'],
 
   '/talent': ['module.hr'],
   '/hr': ['module.hr'],

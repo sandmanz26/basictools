@@ -4,11 +4,13 @@ import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NumberCell, TextCell } from '@/components/pipeline/cells'
 import { Card, PageHeader, Progress, th, td, pageCls, usePm } from '@/components/pm/ui'
+import { useCan } from '@/store'
 import { cn } from '@/lib/utils'
 import type { Member } from '@/types'
 
 export default function PmTeam() {
   const { s, project, members, canEdit } = usePm()
+  const hr = useCan()('module.hr') // hiring numbers only for people who may open HR
   const upd = (id: string, p: Partial<Member>) => s.pmUpdate('members', id, p)
   const fte = members.reduce((a, m) => a + m.allocation, 0) / 100
 
@@ -49,7 +51,7 @@ export default function PmTeam() {
           </table>
         </div>
 
-        <Card title="Hiring plan (shared with HR)" action={<Link to="/hr" className="text-xs text-muted-foreground hover:text-foreground">Open HR pipeline →</Link>}>
+        {hr && <Card title="Hiring plan (shared with HR)" action={<Link to="/hr" className="text-xs text-muted-foreground hover:text-foreground">Open HR pipeline →</Link>}>
           <div className="space-y-3">
             {positions.map((p) => {
               const pc = cands.filter((c) => c.positionId === p.id)
@@ -75,7 +77,7 @@ export default function PmTeam() {
               </div>
             </div>
           )}
-        </Card>
+        </Card>}
       </div>
     </div>
   )

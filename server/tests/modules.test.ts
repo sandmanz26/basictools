@@ -114,7 +114,7 @@ describe('RBAC on every area', () => {
     { role: 'hr', method: 'GET', url: '/invoices', allowed: false },
     { role: 'hr', method: 'GET', url: '/roles', allowed: false },
     { role: 'pm', method: 'GET', url: '/invoices', allowed: false },
-    { role: 'pm', method: 'GET', url: '/talents', allowed: true },
+    { role: 'pm', method: 'GET', url: '/talents', allowed: false },
     { role: 'hm', method: 'GET', url: '/talents', allowed: true },
     { role: 'hm', method: 'GET', url: '/leads', allowed: false },
     { role: 'mkt', method: 'GET', url: '/leads', allowed: true },

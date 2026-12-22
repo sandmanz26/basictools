@@ -3,10 +3,12 @@ import { AlertTriangle, CalendarCheck, CircleDollarSign, ListChecks } from 'luci
 import { Card, HealthBadge, PageHeader, PriorityBadge, Progress, pageCls, usePm } from '@/components/pm/ui'
 import { PHASES, daysBetween, fieldsOf, money, riskScore, riskTone, todayStr } from '@/lib/pm'
 import { fmtDate, stageDot } from '@/lib/constants'
+import { useCan } from '@/store'
 import { cn } from '@/lib/utils'
 
 export default function PmOverview() {
   const { s, project, info, tasks, milestones, risks, budget, updates } = usePm()
+  const hr = useCan()('module.hr') // hiring numbers only for people who may open HR
   const fl = fieldsOf(project)
   const today = todayStr()
   const doneIds = new Set(project.pmStages.filter((x) => x.type === 'won').map((x) => x.id))
@@ -102,7 +104,7 @@ export default function PmOverview() {
             ) : <p className="text-sm text-muted-foreground">No updates yet.</p>}
           </Card>
 
-          <Card title="Hiring (from HR)" action={<Link to="/hr" className="text-xs text-muted-foreground hover:text-foreground">Open pipeline →</Link>}>
+          {hr && <Card title="Hiring (from HR)" action={<Link to="/hr" className="text-xs text-muted-foreground hover:text-foreground">Open pipeline →</Link>}>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between"><span className="text-muted-foreground">Open headcount</span><b>{headcount}</b></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Hired</span><b>{hired}</b></div>
@@ -110,7 +112,7 @@ export default function PmOverview() {
               <Progress value={headcount ? (hired / headcount) * 100 : 0} tone="bg-emerald-500" />
               <div className="pt-1 text-xs text-muted-foreground">{positions.length} positions · same data HR works with</div>
             </div>
-          </Card>
+          </Card>}
 
           <Card title="Work by stage">
             <div className="space-y-2">

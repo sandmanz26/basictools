@@ -53,13 +53,13 @@ describe('job roles (company role catalog)', () => {
     expect(after.body.title).toBe('Product Designer')
   })
 
-  it('HR and PM may write (positions.edit); marketing and viewer may not; anonymous is 401', async () => {
+  it('HR may write (positions.edit); PM, marketing and viewer may not; anonymous is 401', async () => {
     const hr = await userWithRole(env, 'hr')
     const pm = await userWithRole(env, 'pm')
     const mkt = await userWithRole(env, 'mkt')
     const viewer = await userWithRole(env, 'viewer')
     expect((await json(env, 'POST', '/job-roles', hr, { title: 'Recruiter' })).status).toBe(201)
-    expect((await json(env, 'POST', '/job-roles', pm, { title: 'Scrum Master' })).status).toBe(201)
+    expect((await json(env, 'POST', '/job-roles', pm, { title: 'Scrum Master' })).status).toBe(403)
     expect((await json(env, 'POST', '/job-roles', mkt, { title: 'Nope' })).status).toBe(403)
     expect((await json(env, 'POST', '/job-roles', viewer, { title: 'Nope' })).status).toBe(403)
     expect((await json(env, 'GET', '/job-roles', pm)).status).toBe(200)

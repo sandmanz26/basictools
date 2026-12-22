@@ -38,13 +38,13 @@ export const DEFAULT_ROLES: RoleSeed[] = [
     key: 'hr',
     name: 'HR Recruiter',
     description: 'Runs the pipeline day to day',
-    permissions: { ...all(true), 'roles.manage': false, 'pm.edit': false, 'pm.invoice': false, 'module.mkt': false, 'mkt.edit': false, 'mkt.send': false },
+    permissions: { ...all(true), 'roles.manage': false, 'module.pm': false, 'pm.edit': false, 'pm.invoice': false, 'module.mkt': false, 'mkt.edit': false, 'mkt.send': false },
   },
   {
     key: 'pm',
     name: 'Project Manager',
-    description: 'Runs delivery; sees hiring read-only',
-    permissions: { ...all(false), 'module.hr': true, 'module.pm': true, 'pm.edit': true, 'projects.manage': true, 'positions.edit': true },
+    description: 'Runs delivery',
+    permissions: { ...all(false), 'module.pm': true, 'pm.edit': true, 'projects.manage': true },
   },
   {
     key: 'hm',

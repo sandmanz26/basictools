@@ -3,7 +3,7 @@ import { API_ON } from '@/api/client'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BriefcaseBusiness, Building2, ChartColumn, ClipboardCheck, ChevronRight, CalendarRange, ClipboardList, FolderCog, FolderKanban, Gauge, Info, LayoutGrid, Link2, LogOut,
-  BellRing, Inbox, CalendarCheck, Clock, CalendarClock, House, ChartGantt, Crown, FlaskConical, Lock, TriangleAlert, Mail, Megaphone, Receipt, Send, Settings, ShieldAlert, SlidersHorizontal, SquareKanban, UserSearch, Users, UsersRound, Wallet, type LucideIcon,
+  BellRing, Inbox, CalendarCheck, Clock, CalendarClock, House, ChartGantt, Crown, FlaskConical, TriangleAlert, Mail, Megaphone, Receipt, Send, Settings, ShieldAlert, SlidersHorizontal, SquareKanban, UserSearch, Users, UsersRound, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useCan, useCurrentUser, useStore } from '@/store'
@@ -136,10 +136,10 @@ export function AppShell() {
   const current = MODULES.find((m) => within(m.base) || m.match?.some(within))
   const onProjectPage = needsProject(pathname)
   const activeProject = projects.find((p) => p.id === activeProjectId)
-  // Every module stays in the rail; the ones this role can't open are shown locked.
+  // People only see the modules and pages their role may open. Opening another address directly shows the locked page.
   const locked = (path: string) => !canOpen(can, path)
   const features = (projects.find((p) => p.id === activeProjectId) ?? projects[0])?.pmFeatures
-  const shown = (n: NavItem) => !n.feature || (n.feature === 'any' ? !!features && Object.values(features).some(Boolean) : !!features?.[n.feature])
+  const shown = (n: NavItem) => !locked(n.to) && (!n.feature || (n.feature === 'any' ? !!features && Object.values(features).some(Boolean) : !!features?.[n.feature]))
   const sections = (current?.sections ?? []).map((sec) => ({ ...sec, items: sec.items.filter(shown) })).filter((sec) => sec.items.length)
   const crumb = current?.sections.flatMap((x) => x.items).filter((n) => (n.end ? pathname === n.to : within(n.to))).sort((x, y) => y.to.length - x.to.length)[0]?.label
   const initials = user.name.split(/[\s(]/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
@@ -155,20 +155,18 @@ export function AppShell() {
         </RailTip>
         <div className="mb-3 h-px w-6 bg-border" />
         <div className="flex flex-col items-center gap-1.5">
-          {MODULES.map((m, i) => (<div key={m.id} className="flex flex-col items-center gap-1.5">
+          {MODULES.filter((m) => !locked(m.base)).map((m, i) => (<div key={m.id} className="flex flex-col items-center gap-1.5">
             {i === 1 && <div className="my-1.5 h-px w-6 bg-border" aria-hidden />}
-            <RailTip label={<>{m.title}{locked(m.base) && ' (locked)'}{m.id === 'pm' && billingAlerts > 0 && ` · ${billingAlerts} billing item${billingAlerts === 1 ? '' : 's'} need action`}</>}>
+            <RailTip label={<>{m.title}{m.id === 'pm' && billingAlerts > 0 && ` · ${billingAlerts} billing item${billingAlerts === 1 ? '' : 's'} need action`}</>}>
               <button
                 aria-label={m.title}
                 onClick={() => nav(m.base)}
                 className={cn(
                   'relative grid size-9 place-items-center rounded-lg transition-colors',
                   current?.id === m.id ? 'bg-primary/10 text-foreground ring-2 ring-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/70',
-                  locked(m.base) && 'opacity-50',
                 )}
               >
                 <m.icon className="size-[18px]" />
-                {locked(m.base) && <Lock className="absolute -right-1 -bottom-1 size-3 rounded-full bg-background p-0.5 text-muted-foreground ring-1 ring-border" />}
                 {m.id === 'pm' && billingAlerts > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 grid min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[10px] leading-4 font-semibold text-white">{billingAlerts}</span>
                 )}
@@ -219,18 +217,17 @@ export function AppShell() {
           <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
             {sections.map((sec) => (
               <div key={sec.label} className="space-y-1">
-                <div className="px-2 pb-1 text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{sec.label}</div>
+                <div className="px-2 pb-1 text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{sec.label === 'Admin' && !can('roles.manage') ? 'Account' : sec.label}</div>
                 {sec.items.map((n) => (
                   <NavLink
                     key={n.to}
                     to={n.to}
                     end={n.end}
                     className={({ isActive }) =>
-                      cn('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', locked(n.to) && 'opacity-60', isActive && 'bg-muted font-medium text-foreground')
+                      cn('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', isActive && 'bg-muted font-medium text-foreground')
                     }
                   >
-                    <n.icon className="size-4" /> {n.label}
-                    {locked(n.to) && <Lock className="ml-auto size-3.5 opacity-60" />}
+                    <n.icon className="size-4" /> {n.to === '/settings' && !can('roles.manage') ? 'My account' : n.label}
                   </NavLink>
                 ))}
               </div>
