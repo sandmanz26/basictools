@@ -2,7 +2,8 @@ import { fmtMoney, curOf } from '@/lib/money'
 import { KIND_META, addDays, type AgendaItem } from '@/lib/billing'
 import { balanceDue, invoiceTotal } from '@/lib/pm'
 import { icsDate, icsEscape, icsFold, icsStamp } from '@/lib/ics'
-import type { Invoice, Schedule } from '@/types'
+import { billBalance, billNetPayable } from '@/lib/bills'
+import type { Bill, Invoice, Schedule } from '@/types'
 
 /**
  * One calendar reminder, independent of where it ends up: Teams/Outlook (Graph), a .ics file for the laptop
@@ -35,7 +36,10 @@ function link(appUrl: string | undefined, path: string) {
 }
 
 /** A row of the billing agenda (release an invoice, expect a payment, pay a bill, project start/end). */
-export function reminderFromAgenda(it: AgendaItem, projectName = '', daysBefore = it.schedule?.leadDays ?? 1, appUrl?: string): Reminder {
+/** Default "remind me N days before" for an agenda row: the schedule's lead time is for releasing / paying, not for a payment we wait for. */
+export const agendaLeadDays = (it: AgendaItem) => (it.kind === 'collect' ? 1 : it.schedule?.leadDays ?? 1)
+
+export function reminderFromAgenda(it: AgendaItem, projectName = '', daysBefore = agendaLeadDays(it), appUrl?: string): Reminder {
   const who = [it.party, it.title].filter(Boolean).join(' – ') || projectName || 'Billing'
   const details = [
     projectName && `Project: ${projectName}`,
@@ -85,6 +89,26 @@ export function reminderFromInvoice(inv: Invoice, projectName = '', daysBefore =
   return {
     uid: `inv-${inv.id}@hireflow`,
     date: inv.dueDate, title: `Invoice ${inv.number} due: ${inv.clientName || projectName || 'client'} (${fmtMoney(owed, c)})`,
+    details, daysBefore: nearestDayChoice(daysBefore), time: DEFAULT_TIME, durationMin: 30,
+  }
+}
+
+/** Pay an incoming invoice (vendor bill) on its due date. */
+export function reminderFromBill(b: Bill, projectName = '', daysBefore = 3, appUrl?: string): Reminder {
+  const c = curOf(b)
+  const owed = billBalance(b) || billNetPayable(b)
+  const details = [
+    `Vendor invoice: ${b.number || '(no number)'}`,
+    `Vendor: ${b.vendor}`,
+    projectName && `Project: ${projectName}`,
+    `Amount to transfer: ${fmtMoney(owed, c)}`,
+    b.payTo?.bank && `Pay to: ${[b.payTo.bank, b.payTo.account, b.payTo.holder].filter(Boolean).join(' · ')}`,
+    `Due: ${b.dueDate}`,
+    link(appUrl, `/pm/bills?open=${b.id}`),
+  ].filter(Boolean).join('\n')
+  return {
+    uid: `bill-${b.id}@hireflow`,
+    date: b.dueDate, title: `Pay ${b.vendor}${b.number ? ` ${b.number}` : ''} (${fmtMoney(owed, c)})`,
     details, daysBefore: nearestDayChoice(daysBefore), time: DEFAULT_TIME, durationMin: 30,
   }
 }
@@ -143,6 +167,7 @@ export interface GraphReminderEvent {
   categories: string[]
   isOnlineMeeting: false
   attendees: []
+  transactionId: string // Graph ignores a repeat POST with the same id, so a double click makes one event
 }
 
 export function reminderToGraphEvent(r: Reminder, timeZone = browserTimeZone()): GraphReminderEvent {
@@ -159,6 +184,19 @@ export function reminderToGraphEvent(r: Reminder, timeZone = browserTimeZone()):
     categories: ['Billing'],
     isOnlineMeeting: false,
     attendees: [],
+    transactionId: `${r.uid}|${r.date}|${r.daysBefore}`,
+  }
+}
+
+/**
+ * A reminder whose date has already passed would never ring. Turn it into a follow-up for tomorrow 09:00
+ * (today's 09:00 may be over too), and say when it was really due.
+ */
+export function forUpcoming(r: Reminder, today: string): Reminder {
+  if (r.date >= today) return r
+  return {
+    ...r, uid: r.uid.replace('@', '-followup@'), date: addDays(today, 1), daysBefore: 0,
+    title: `Overdue: ${r.title}`, details: [`Was due ${r.date}.`, r.details].filter(Boolean).join('\n'),
   }
 }
 

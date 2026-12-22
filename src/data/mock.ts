@@ -1,4 +1,5 @@
 import type {
+  Bill,
   BudgetItem,
   Candidate,
   Invoice,
@@ -351,4 +352,11 @@ export const SCHEDULES: Schedule[] = [
   sch('sc3', 'payable', '', 'Accurate', 'Accounting software subscription', 4_500_000, 'monthly', 5, { leadDays: 3 }),
   sch('sc4', 'payable', '', 'Mekari Talenta', 'Payroll & HR subscription', 12_000_000, 'monthly', 25, { leadDays: 5, pic: 'Sari (HR)' }),
   sch('sc5', 'payable', '', 'Mekari Sign', 'e-Sign package', 6_000_000, 'quarterly', 10, { startDate: '2026-09-10', leadDays: 7 }),
+]
+
+/** Demo incoming invoices (vendor bills). */
+export const BILLS: Bill[] = [
+  { id: 'bl1', projectId: 'p1', vendor: 'PT Kode Mitra', number: 'KM/2026/11/042', description: 'Backend subcontract, November', category: 'Subcontractor', issueDate: '2026-11-30', receivedDate: '2026-12-01', dueDate: '2026-12-15', currency: 'IDR', subtotal: 45_000_000, taxPct: 11, whtPct: 2, status: 'approved', approvedBy: 'Rina (PM)', approvedAt: '2026-12-02T03:00:00.000Z', payments: [], notes: '', createdBy: 'Rina (PM)', createdAt: '2026-12-01T03:00:00.000Z' },
+  { id: 'bl2', projectId: '', vendor: 'Accurate', number: 'ACC-88123', description: 'Accounting software, December', category: 'Software & SaaS', issueDate: '2026-12-05', receivedDate: '2026-12-05', dueDate: '2026-12-12', currency: 'IDR', subtotal: 4_054_054, taxPct: 11, whtPct: 0, status: 'paid', approvedBy: 'Chandra', approvedAt: '2026-12-06T03:00:00.000Z', payments: [{ id: 'bp1', date: '2026-12-10', amount: 4_500_000, withheld: 0, note: 'BCA transfer' }], notes: '', createdBy: 'Chandra', createdAt: '2026-12-05T03:00:00.000Z' },
+  { id: 'bl3', projectId: 'p2', vendor: 'Studio Rupa', number: 'SR-2026-031', description: 'Design freelancer, sprint 4', category: 'Freelancer', issueDate: '2026-12-18', receivedDate: '2026-12-19', dueDate: '2027-01-02', currency: 'IDR', subtotal: 12_500_000, taxPct: 0, whtPct: 2.5, status: 'received', approvedBy: '', approvedAt: '', payments: [], notes: 'Freelancer without NPWP: PPh 21', createdBy: 'Rina (PM)', createdAt: '2026-12-19T03:00:00.000Z' },
 ]

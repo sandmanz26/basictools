@@ -26,10 +26,10 @@ grant select, insert, update, delete on job_roles to hireflow_api;
 -- Backfill: one catalog role per distinct position title that already exists (first position wins for department/level).
 -- Positions are NOT linked to the catalog; they keep their own title text, so deleting a role never breaks a position.
 insert into job_roles (title, department, level)
-select distinct on (lower(trim(title))) trim(title), department, level
+select distinct on (lower(regexp_replace(trim(title), '\s+', ' ', 'g'))) regexp_replace(trim(title), '\s+', ' ', 'g'), department, level
 from positions
 where trim(title) <> '' and lower(trim(title)) <> 'new position'
-order by lower(trim(title)), created_at
+order by lower(regexp_replace(trim(title), '\s+', ' ', 'g')), created_at
 on conflict do nothing;
 
 -- No new permission rows: the catalog reuses the existing 'positions.edit' permission

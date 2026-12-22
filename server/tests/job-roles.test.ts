@@ -35,6 +35,14 @@ describe('job roles (company role catalog)', () => {
     expect((await json(env, 'PATCH', `/job-roles/${b.body.id}`, admin, { title: 'qa ENGINEER' })).status).toBe(409)
   })
 
+  it('collapses inner spaces, so "Data  Engineer" is the same role as "Data Engineer"', async () => {
+    const a = await json<JobRole>(env, 'POST', '/job-roles', admin, { title: 'Data   Engineer' })
+    expect(a.status).toBe(201)
+    expect(a.body.title).toBe('Data Engineer')
+    expect((await json(env, 'POST', '/job-roles', admin, { title: 'data engineer' })).status).toBe(409)
+    expect((await json(env, 'POST', '/job-roles', admin, { title: 'Data  engineer' })).status).toBe(409)
+  })
+
   it('deleting a role leaves positions with that title alone', async () => {
     const p = await json<{ id: string }>(env, 'POST', '/projects', admin, { name: 'Roles project' })
     const r = await json<JobRole>(env, 'POST', '/job-roles', admin, { title: 'Product Designer' })

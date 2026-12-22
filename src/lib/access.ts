@@ -19,6 +19,7 @@ export const ROUTE_ACCESS: Record<string, Permission[]> = {
   '/pm/budget': ['pm.edit', 'pm.invoice'],
   '/pm/billing': ['pm.invoice'],
   '/pm/finance': ['pm.edit', 'pm.invoice'],
+  '/pm/bills': ['pm.invoice'],
   '/pm/invoices': ['pm.invoice'],
   '/pm/settings': ['pm.edit'],
 
@@ -46,7 +47,7 @@ export function homeFor(_can?: (p: Permission) => boolean) {
 }
 
 /** PM pages that cover every project (no project picker). */
-const PM_COMPANY_WIDE = ['/pm/billing', '/pm/finance']
+const PM_COMPANY_WIDE = ['/pm/billing', '/pm/finance', '/pm/bills']
 
 /** Pages that work on the selected project (they show the project picker). Home pages, the project list, billing and finance do not. */
 export const needsProject = (path: string) =>

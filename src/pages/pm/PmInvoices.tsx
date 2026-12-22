@@ -114,8 +114,8 @@ export default function PmInvoices() {
     <div className={pageCls}>
       <div className="mx-auto max-w-5xl space-y-5">
         <PageHeader
-          title={`Invoices — ${project.name}`}
-          desc={`Bill ${info.client || 'the client'}, download the PDF, or email it from your Microsoft account.`}
+          title={`Invoices out — ${project.name}`}
+          desc={`Invoices we send to ${info.client || 'the client'} (invoice keluar): download the PDF or email it from your Microsoft account. Invoices vendors send us are under Invoices in.`}
           actions={canInvoice && <>
             <Button variant="outline" onClick={() => setFromProject(true)}><WandSparkles /> From project data</Button>
             <Button onClick={create}><Plus /> Blank invoice</Button>
@@ -185,7 +185,7 @@ export default function PmInvoices() {
                     <td className="px-3 py-2.5"><StatusBadge inv={i} />{isPartlyPaid(i) && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">partial</span>}</td>
                     <td className="whitespace-nowrap px-1" onClick={(e) => e.stopPropagation()}>
                       <Button variant="ghost" size="icon-xs" title="Download PDF" disabled={pdfBusy === i.id} onClick={() => void download(i)}>{pdfBusy === i.id ? <Loader2 className="animate-spin" /> : <Download />}</Button>
-                      {i.status !== 'paid' && i.dueDate && <CalendarReminderButton label="" size="icon-xs" variant="ghost" reminder={reminderFromInvoice(i, project.name, 1, window.location.origin)} />}
+                      {i.status === 'sent' && i.dueDate && <CalendarReminderButton label="" size="icon-xs" variant="ghost" reminder={reminderFromInvoice(i, project.name, 1, window.location.origin)} />}
                       {canInvoice && i.status === 'sent' && <Button variant="ghost" size="icon-xs" title="Mark as paid" onClick={() => upd(i.id, { status: 'paid' })}><BadgeCheck /></Button>}
                     </td>
                   </tr>
@@ -309,7 +309,7 @@ export default function PmInvoices() {
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" disabled={pdfBusy === open.id} onClick={() => void download(open)}>{pdfBusy === open.id ? <Loader2 className="animate-spin" /> : <FileDown />} Download PDF</Button>
-                  {open.status !== 'paid' && open.dueDate && <CalendarReminderButton label="Due-date reminder" size="default" reminder={reminderFromInvoice(open, project.name, 1, window.location.origin)} />}
+                  {open.status === 'sent' && open.dueDate && <CalendarReminderButton label="Due-date reminder" size="default" reminder={reminderFromInvoice(open, project.name, 1, window.location.origin)} />}
                   {canInvoice && effectiveStatus(open) === 'overdue' && (
                     <Button variant="outline" disabled={!!blocked || sending || !open.clientEmail.includes('@')} onClick={() => void remind(open)}><BellRing /> {reminded === open.id ? 'Reminder sent' : 'Send payment reminder'}</Button>
                   )}

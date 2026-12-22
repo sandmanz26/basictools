@@ -8,6 +8,7 @@ const ProjectsPage = lazy(() => import('@/pages/ProjectsPage'))
 const ClientsPage = lazy(() => import('@/pages/company/ClientsPage'))
 const RolesPage = lazy(() => import('@/pages/company/RolesPage'))
 const PmFinance = lazy(() => import('@/pages/pm/PmFinance'))
+const PmBills = lazy(() => import('@/pages/pm/PmBills'))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
 const AttendancePage = lazy(() => import('@/pages/AttendancePage'))
 const HomePage = lazy(() => import('@/pages/HomePage'))
@@ -118,6 +119,7 @@ export default function App() {
             <Route path="pm/progress" element={<PmProgress />} />
             <Route path="pm/billing" element={<PmBilling />} />
             <Route path="pm/finance" element={<PmFinance />} />
+            <Route path="pm/bills" element={<PmBills />} />
             <Route path="pm/invoices" element={<PmInvoices />} />
             <Route path="pm/updates" element={<Feature id="updates"><PmUpdates /></Feature>} />
             <Route path="pm/board" element={<Feature id="board"><PmBoard /></Feature>} />

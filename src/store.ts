@@ -4,6 +4,7 @@ import { appStorage } from '@/lib/safeStorage'
 import { forgetMicrosoft } from '@/lib/microsoft'
 import { nanoid } from 'nanoid'
 import type {
+  Bill,
   AttendanceRecord,
   Broadcast, MeetingFollowup, ProjectMeeting, Payment, BankAccount,
   Candidate,
@@ -33,16 +34,17 @@ import type {
   TestQuestion,
   User,
 } from '@/types'
-import { SCHEDULES } from '@/data/mock'
+import { BILLS, SCHEDULES } from '@/data/mock'
 import { BUDGET, CANDIDATES, INVOICES, EMAIL_TEMPLATES, LEADS, MEMBERS, MILESTONES, POSITIONS, PROJECTS, RISKS, ROLES, TALENTS, TASKS, UPDATES, USERS } from '@/data/mock'
 import { eventKey, localDay, localToday, occurrenceDates, periodLabel, addDays as addDaysStr } from '@/lib/billing'
 import { nextInvoiceNumber, balanceDue, lastPaymentDate, migratePhase } from '@/lib/pm'
+import { billPaid, lastBillPaymentDate, statusAfterPayments } from '@/lib/bills'
 import { DEFAULT_STATUSES, FIELDS_STANDARD, DEFAULT_INFO, DEFAULT_PM_STAGES, NO_FEATURES } from '@/lib/pm'
 import { findTalent } from '@/lib/talent'
 import type { ImportRecord } from '@/lib/importExport'
 import { API_ON } from '@/api/client'
 import { fetchCandidates, newId, pushCandidate, pushImport, pushJobRole, pushPosition, pushProject, pushTalent } from '@/api/hr'
-import { findRole, rolesFromPositions } from '@/lib/jobRoles'
+import { findRole, PLACEHOLDER_TITLE, roleKey, rolesFromPositions } from '@/lib/jobRoles'
 import { DEFAULT_LEAD_COLUMNS, DEFAULT_MKT_STAGES, DEFAULT_STAGES, emptyRound, lostStageId, nextStageId, today } from '@/lib/constants'
 
 /** Sent-email history keeps the newest this-many rows (a 4,300-person broadcast must fit). */
@@ -74,6 +76,7 @@ interface State {
   templates: EmailTemplate[]
   emails: SentEmail[]
   invoices: Invoice[]
+  bills: Bill[] // incoming invoices (vendor bills)
   schedules: Schedule[]
   scheduleEvents: Record<string, ScheduleEvent>
   broadcasts: Broadcast[]
@@ -115,6 +118,11 @@ interface State {
   draftDueInvoices: (today: string) => number
   updateInvoice: (id: string, patch: Partial<Invoice>) => void
   deleteInvoice: (id: string) => void
+  addBill: (b: Omit<Bill, 'id' | 'createdAt' | 'createdBy'> & Partial<Pick<Bill, 'id'>>) => string
+  updateBill: (id: string, patch: Partial<Bill>) => void
+  deleteBill: (id: string) => void
+  addBillPayment: (billId: string, p: Payment) => void
+  removeBillPayment: (billId: string, paymentId: string) => void
   setPmFeature: (projectId: string, feature: keyof Project['pmFeatures'], on: boolean) => void
   setPmFields: (projectId: string, fields: NonNullable<Project['pmFields']>) => void
   addBroadcast: (b: Broadcast) => void
@@ -225,7 +233,7 @@ const DEMO_MEETINGS: ProjectMeeting[] = [
 const demo = <T,>(v: T, empty: T): T => (API_ON ? empty : v)
 
 /** Keys of the store that hold demo content (everything except the server-backed HR data, roles and settings). */
-const DEMO_KEYS = ['tasks', 'milestones', 'risks', 'members', 'budget', 'updates', 'shares', 'leads', 'templates', 'invoices', 'schedules', 'projectMeetings'] as const
+const DEMO_KEYS = ['tasks', 'milestones', 'risks', 'members', 'budget', 'updates', 'shares', 'leads', 'templates', 'invoices', 'bills', 'schedules', 'projectMeetings'] as const
 const LIVE_FLAG = 'hf-live-clean-v1'
 /** First API sign-in in this browser: drop demo content a previous demo-mode visit left behind. Runs once per browser. */
 export function clearDemoOnce() {
@@ -265,6 +273,7 @@ const seed = () => ({
   templates: demo(EMAIL_TEMPLATES, []),
   emails: [] as SentEmail[],
   invoices: demo(INVOICES, []),
+  bills: demo(BILLS, [] as Bill[]),
   schedules: demo(SCHEDULES, []),
   statuses: DEFAULT_STATUSES(),
   billingProfile: { company: '', address: '', email: '', phone: '', taxId: '', paymentNote: '', banks: [], defaultTaxPct: 11, defaultTermDays: 14 } as BillingProfile,
@@ -443,6 +452,49 @@ export const useStore = create<State>()(
         if (!inv) return
         const next = { ...inv, payments: (inv.payments ?? []).filter((x) => x.id !== paymentId) }
         get().updateInvoice(invoiceId, { payments: next.payments, status: balanceDue(next) <= 0 && next.payments.length ? 'paid' : inv.status === 'paid' ? 'sent' : inv.status })
+      },
+      // Incoming invoices. A bill made from a payable schedule keeps that occurrence's "paid" mark in step.
+      addBill: (b) => {
+        const id = b.id ?? mkId('bl-')
+        const bill: Bill = { ...b, id, createdBy: get().users.find((u) => u.id === get().currentUserId)?.name ?? '', createdAt: new Date().toISOString() }
+        set((s) => ({ bills: [bill, ...s.bills] }))
+        return id
+      },
+      updateBill: (id, patch) =>
+        set((s) => {
+          const prev = s.bills.find((x) => x.id === id)
+          if (!prev) return {}
+          const next: Bill = { ...prev, ...patch }
+          const bills = s.bills.map((x) => (x.id === id ? next : x))
+          if (!next.scheduleKey) return { bills }
+          const ev: ScheduleEvent = { issuedAt: '', invoiceNo: '', paidAt: '', skipped: false, ...(s.scheduleEvents[next.scheduleKey] as Partial<ScheduleEvent> | undefined) }
+          const paidNow = next.status === 'paid' && !ev.paidAt
+          const reopened = prev.status === 'paid' && next.status !== 'paid' && !!ev.paidAt
+          if (!paidNow && !reopened && ev.invoiceNo === next.number) return { bills }
+          return {
+            bills,
+            scheduleEvents: {
+              ...s.scheduleEvents,
+              [next.scheduleKey]: {
+                ...ev, invoiceNo: next.number,
+                paidAt: paidNow ? lastBillPaymentDate(next) || localToday() : reopened ? '' : ev.paidAt,
+                paidAmount: paidNow ? billPaid(next) : reopened ? undefined : ev.paidAmount,
+              },
+            },
+          }
+        }),
+      deleteBill: (id) => set((s) => ({ bills: s.bills.filter((x) => x.id !== id) })),
+      addBillPayment: (billId, p) => {
+        const b = get().bills.find((x) => x.id === billId)
+        if (!b) return
+        const next = { ...b, payments: [...(b.payments ?? []), p] }
+        get().updateBill(billId, { payments: next.payments, status: statusAfterPayments(next) })
+      },
+      removeBillPayment: (billId, paymentId) => {
+        const b = get().bills.find((x) => x.id === billId)
+        if (!b) return
+        const next = { ...b, payments: (b.payments ?? []).filter((x) => x.id !== paymentId) }
+        get().updateBill(billId, { payments: next.payments, status: statusAfterPayments(next) })
       },
       deleteInvoice: (id) =>
         set((s) => ({
@@ -890,7 +942,7 @@ export const useStore = create<State>()(
       addJobRole: (r) => {
         const title = r.title.trim().replace(/\s+/g, ' ')
         const dup = findRole(get().jobRoles, title)
-        if (dup || !title) return dup?.id ?? ''
+        if (dup || !title || roleKey(title) === roleKey(PLACEHOLDER_TITLE)) return dup?.id ?? '' // never catalog the "New position" placeholder
         const s0 = get()
         const role: JobRole = {
           id: mkId('jr-'), department: '', level: '', description: '', createdAt: new Date().toISOString(),
@@ -950,7 +1002,7 @@ export const useStore = create<State>()(
     { name: 'hiring-pipeline-v8', storage: appStorage, version: 11, migrate: (persisted, version) => {
       const v9 = (version < 9 ? migrateV9(persisted) : persisted) as Record<string, unknown>
       const v10 = version < 10 ? migrateV10(v9) : v9
-      return migrateV11(v10) as unknown as State
+      return (version < 11 ? migrateV11(v10) : v10) as unknown as State // never re-add roles someone deleted
     } },
   ),
 )

@@ -471,6 +471,38 @@ export interface Invoice {
   attachments?: FileRef[] // signed copy, tax slip (bukti potong), PO …
 }
 
+/**
+ * Incoming invoice (invoice masuk / vendor bill): an invoice a vendor sent us that we have to pay.
+ * Outgoing invoices to clients are `Invoice`. Money: subtotal before VAT; we add PPN (taxPct) and may withhold
+ * PPh (whtPct, of the subtotal) which we pay to the tax office ourselves, so we transfer total − withholding.
+ */
+export type BillStatus = 'received' | 'approved' | 'paid' | 'void'
+export interface Bill {
+  id: string
+  projectId: string // '' = company-wide cost (rent, software …)
+  vendor: string
+  number: string // the vendor's own invoice number
+  description: string
+  category: string // Subcontractor, Software, Rent …
+  issueDate: string // date printed on the vendor invoice
+  receivedDate: string // when it reached us
+  dueDate: string // '' = no due date
+  currency?: Currency // missing = IDR
+  subtotal: number
+  taxPct: number // PPN on top of the subtotal
+  whtPct: number // PPh we withhold from the subtotal (e.g. 2 for PPh 23), 0 = none
+  status: BillStatus // 'overdue' is derived, see effectiveBillStatus()
+  approvedBy: string
+  approvedAt: string // ISO
+  payments?: Payment[] // money we transferred; `withheld` is not used here (see whtPct)
+  payTo?: { bank: string; account: string; holder: string }
+  scheduleKey?: string // set when it came from a payable schedule occurrence (`${scheduleId}:${date}`)
+  attachments?: FileRef[] // the vendor's PDF, tax invoice (faktur pajak), proof of transfer …
+  notes: string
+  createdBy: string
+  createdAt: string // ISO
+}
+
 export type Currency = 'IDR' | 'USD' | 'JPY'
 
 /** One receipt of money against an invoice. Clients often pay late and less than the total because they withhold PPh. */

@@ -167,9 +167,13 @@ export const crudRoutes: FastifyPluginAsyncZod = async (app) => {
     read: ['module.hr', 'module.pm', 'positions.edit'], write: ['positions.edit'], filters: { department: jobRoles.department }, search: [jobRoles.title, jobRoles.department], orderBy: jobRoles.createdAt,
     validate: async ({ data, existing }) => {
       if (typeof data.title !== 'string') return
-      const [dup] = await db.select({ id: jobRoles.id }).from(jobRoles).where(sql`lower(${jobRoles.title}) = lower(${data.title.trim()})`).limit(1)
+      const title = data.title.trim().replace(/\s+/g, ' ') // same key as the browser's roleKey: "QA  Engineer" = "QA Engineer"
+      data.title = title
+      const [dup] = await db.select({ id: jobRoles.id }).from(jobRoles).where(sql`lower(${jobRoles.title}) = lower(${title})`).limit(1)
       if (dup && dup.id !== existing?.id) throw conflict('A role with this title is already in the catalog.', 'ROLE_EXISTS')
     },
+    // Two requests can both pass the check above; the unique index catches the second one.
+    onUnique: () => conflict('A role with this title is already in the catalog.', 'ROLE_EXISTS'),
   })
 
   registerCrud(app, {

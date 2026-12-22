@@ -54,12 +54,13 @@ This file covers what was built, the new menu map, and the work that still needs
 - Delivery overview (`/pm`, was "All projects")
 - **Financial dashboard** (`/pm/finance`, new; needs pm.edit or pm.invoice)
 - Billing & reminders
+- **Invoices in (vendors)** (`/pm/bills`, added in round 2; needs pm.invoice). These are invoices vendors send us (invoice masuk).
 
 **Selected project**
 - Project info
 - Progress timeline
 - Meetings
-- Invoices
+- Invoices out (was "Invoices"). These are invoices we send to the client (invoice keluar).
 - Project dashboard (was "Dashboard")
 - Optional tools
 
@@ -94,6 +95,26 @@ The **Clock in / Clock out** widget (`src/components/layout/ClockWidget.tsx`):
 | 5 | Invoice reminder → Teams / laptop calendar | Done for "click a button"; **automatic reminders need a backend** | `components/pm/CalendarReminderButton.tsx`, `lib/calendarReminder.ts`, `docs/TODO_calendar_reminders.md`, `supabase/13_calendar_reminders_incremental.sql` (draft) |
 | 6 | Projects & clients confusing | Done | `pages/ProjectsPage.tsx`, `pages/company/ClientsPage.tsx`, `lib/clients.ts` |
 | 7 | Menu audit | Done | this file |
+| 8 | (round 2) Invoices in / out | Invoices out already existed; **Invoices in added**, browser-only until the backend is built | `pages/pm/PmBills.tsx`, `lib/bills.ts`, `docs/TODO_invoices_in.md`, `supabase/15_invoices_in_incremental.sql` (draft) |
+
+### Round 2 (2026-12-22): logic review and fixes
+An independent review of every new function found the following, and all of it was fixed, with tests in `src/lib/reviewFixes.test.ts` and `server/tests/job-roles.test.ts`:
+- **`needsClockIn`** read Sunday as 0, but `workDays` uses 1 = Monday … 7 = Sunday. It now uses `isoWeekday`.
+- **Job roles API:**
+  - Two simultaneous creates with the same title gave a 500. The crud factory now has `onUnique`, which turns that into 409 `ROLE_EXISTS`.
+  - Inner spaces are now collapsed on the server ("QA  Engineer" = "QA Engineer"), in the SQL backfill (`0008`, `12`), and in the store, which also never catalogs the "New position" placeholder.
+  - `migrateV11` now runs only for data saved before v11, so deleted roles are not re-added on the next version bump.
+  - With an older server, hydrate shows a catalog derived from the position titles instead of an empty one.
+- **Calendar reminders:**
+  - A past date becomes an "Overdue: …" follow-up at 09:00 tomorrow instead of an event that never rings.
+  - Draft invoices get no reminder button.
+  - Payment-due rows remind 1 day before.
+  - The Graph event carries a `transactionId`, so a double click makes one event.
+  - Monthly and quarterly schedules on the 29th–31st now fall back to the last day of the month in the .ics, as the app does.
+- **Finance:**
+  - "Out" no longer counts company-wide costs while the view is filtered to some clients or PMs; it says "(these projects only)".
+  - The monthly chart counts the rest of an invoice marked paid with short payments, matching "Collected".
+  - Vendor invoices are part of margin and cash out.
 
 ## 3. Owner / Entra work (done by hand)
 
@@ -109,3 +130,5 @@ The **Clock in / Clock out** widget (`src/components/layout/ClockWidget.tsx`):
 - **Financial dashboard on the server.** The dashboard computes in the browser from the loaded invoices and schedules. That is fine at today's volume. With thousands of invoices, add an aggregate endpoint.
 - **Permissions.** Adding to the role catalog needs `positions.edit`. Admin, HR, PM and Hiring Manager have it by default, both in the app and on the server. Check the live roles in Settings → Users & roles: role permissions stored in the database are not changed by the code.
 - **API docs.** Add `/api/v1/job-roles` to `docs/API.md`.
+- **Invoices in on the server.** See `docs/TODO_invoices_in.md` and the draft `supabase/15_invoices_in_incremental.sql`. Do **not** run 15 before the server module exists.
+- **Teams event dedupe across devices.** `transactionId` stops double clicks only. Real dedupe and update needs stored event ids; see `docs/TODO_calendar_reminders.md`.

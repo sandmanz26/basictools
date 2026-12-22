@@ -3,7 +3,7 @@ import { API_ON } from '@/api/client'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BriefcaseBusiness, Building2, ChartColumn, ClipboardCheck, ChevronRight, CalendarRange, ClipboardList, FolderCog, FolderKanban, Gauge, Info, LayoutGrid, Link2, LogOut,
-  BellRing, CalendarCheck, Clock, CalendarClock, House, ChartGantt, Crown, FlaskConical, Lock, TriangleAlert, Mail, Megaphone, Receipt, Send, Settings, ShieldAlert, SlidersHorizontal, SquareKanban, UserSearch, Users, UsersRound, Wallet, type LucideIcon,
+  BellRing, Inbox, CalendarCheck, Clock, CalendarClock, House, ChartGantt, Crown, FlaskConical, Lock, TriangleAlert, Mail, Megaphone, Receipt, Send, Settings, ShieldAlert, SlidersHorizontal, SquareKanban, UserSearch, Users, UsersRound, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useCan, useCurrentUser, useStore } from '@/store'
@@ -76,12 +76,13 @@ export const MODULES: Module[] = [
         { to: '/pm', label: 'Delivery overview', icon: LayoutGrid, end: true },
         { to: '/pm/finance', label: 'Financial dashboard', icon: ChartColumn },
         { to: '/pm/billing', label: 'Billing & reminders', icon: BellRing },
+        { to: '/pm/bills', label: 'Invoices in (vendors)', icon: Inbox },
       ] },
       { label: 'Selected project', items: [
         { to: '/pm/info', label: 'Project info', icon: Info },
         { to: '/pm/progress', label: 'Progress timeline', icon: ChartGantt },
         { to: '/pm/meetings', label: 'Meetings', icon: CalendarClock },
-        { to: '/pm/invoices', label: 'Invoices', icon: Receipt },
+        { to: '/pm/invoices', label: 'Invoices out', icon: Receipt },
         { to: '/pm/dashboard', label: 'Project dashboard', icon: Gauge, feature: 'any' },
         { to: '/pm/updates', label: 'Status updates', icon: Megaphone, feature: 'updates' },
         { to: '/pm/board', label: 'Work board', icon: ClipboardList, feature: 'board' },

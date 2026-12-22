@@ -1,7 +1,8 @@
-import { addDays, buildAgenda } from '@/lib/billing'
+import { addDays, buildAgenda, eventKey } from '@/lib/billing'
+import { billBalance, billsCost } from '@/lib/bills'
 import { addTo, curOf, type Totals } from '@/lib/money'
 import { balanceDue, billedTotals, effectiveStatus, invoiceTotal, outstanding, paidTotals } from '@/lib/pm'
-import type { BudgetItem, Currency, Invoice, Project, Schedule, ScheduleEvent } from '@/types'
+import type { Bill, BudgetItem, Currency, Invoice, Project, Schedule, ScheduleEvent } from '@/types'
 
 /**
  * Company-wide money view for PMs. Every amount is kept per currency (Totals): rupiah, dollars and yen
@@ -23,7 +24,8 @@ export interface ProjectFinance {
   overdueCount: number
   costPlanned: number // IDR, budget lines
   costActual: number // IDR, budget lines
-  margin: Totals // billed − actual cost (cost is rupiah, so it only reduces the IDR figure)
+  vendorCost: Totals // incoming invoices (vendor bills) booked on this project, per currency
+  margin: Totals // billed − vendor invoices − budget-line actual cost (budget lines are rupiah)
   billedPct: number | null // IDR billed as a share of the budget, null without a budget
   costPct: number | null // actual cost as a share of planned cost
 }
@@ -34,7 +36,7 @@ export const plus = (a: Totals, b: Totals): Totals =>
 export const minus = (a: Totals, b: Totals): Totals => plus(a, neg(b))
 export const isEmptyTotals = (t: Totals) => Object.values(t).every((n) => !n)
 
-export function projectFinance(p: Project, invoices: Invoice[], budget: BudgetItem[], today: string): ProjectFinance {
+export function projectFinance(p: Project, invoices: Invoice[], budget: BudgetItem[], today: string, bills: Bill[] = []): ProjectFinance {
   const inv = invoices.filter((i) => i.projectId === p.id)
   const lines = budget.filter((b) => b.projectId === p.id)
   const late = inv.filter((i) => effectiveStatus(i, today) === 'overdue')
@@ -43,6 +45,7 @@ export function projectFinance(p: Project, invoices: Invoice[], budget: BudgetIt
   const costPlanned = lines.reduce((a, b) => a + (b.planned || 0), 0)
   const costActual = lines.reduce((a, b) => a + (b.actual || 0), 0)
   const budgetIdr = p.info.budget
+  const vendorCost = billsCost(bills.filter((b) => b.projectId === p.id))
   return {
     projectId: p.id, name: p.name, client: p.info.client, manager: p.info.manager, status: p.status, health: p.info.health,
     budget: budgetIdr,
@@ -50,8 +53,8 @@ export function projectFinance(p: Project, invoices: Invoice[], budget: BudgetIt
     paid: paidTotals(inv.filter((i) => i.status !== 'draft')),
     outstanding: outstanding(inv),
     overdue, overdueCount: late.length,
-    costPlanned, costActual,
-    margin: costActual ? addTo(billed, 'IDR', -costActual) : billed,
+    costPlanned, costActual, vendorCost,
+    margin: minus(costActual ? addTo(billed, 'IDR', -costActual) : billed, vendorCost),
     billedPct: budgetIdr ? ((billed.IDR ?? 0) / budgetIdr) * 100 : null,
     costPct: costPlanned ? (costActual / costPlanned) * 100 : null,
   }
@@ -67,6 +70,7 @@ export interface FinanceSummary {
   overdueCount: number
   costPlanned: number
   costActual: number
+  vendorCost: Totals
   margin: Totals
 }
 
@@ -81,8 +85,9 @@ export function summarize(rows: ProjectFinance[]): FinanceSummary {
     overdueCount: s.overdueCount + r.overdueCount,
     costPlanned: s.costPlanned + r.costPlanned,
     costActual: s.costActual + r.costActual,
+    vendorCost: plus(s.vendorCost, r.vendorCost),
     margin: plus(s.margin, r.margin),
-  }), { projects: 0, budget: 0, billed: {}, paid: {}, outstanding: {}, overdue: {}, overdueCount: 0, costPlanned: 0, costActual: 0, margin: {} })
+  }), { projects: 0, budget: 0, billed: {}, paid: {}, outstanding: {}, overdue: {}, overdueCount: 0, costPlanned: 0, costActual: 0, vendorCost: {}, margin: {} })
 }
 
 export interface CashForecast { in: Totals; out: Totals }
@@ -91,14 +96,26 @@ export interface CashForecast { in: Totals; out: Totals }
  * Money expected to move between today and today + days:
  * - in: balances of sent invoices due by then (overdue ones included), invoices a receivable schedule
  *   still has to release (counted at release date + payment term) and schedule collections with no invoice document;
- * - out: payable schedule occurrences due by then.
+ * - out: open incoming invoices (vendor bills) due by then (overdue included) and payable schedule occurrences due
+ *   by then that have no incoming invoice recorded yet.
+ * `companyWide`: count costs with no project (rent, software …). Turn it off when the view is narrowed to some
+ * clients or PMs, otherwise "out" would not match the projects shown.
  */
 export function cashForecast(
   days: number, today: string, invoices: Invoice[], schedules: Schedule[], events: Record<string, ScheduleEvent>, projects: Project[], projectIds?: Set<string>,
+  bills: Bill[] = [], companyWide = true,
 ): CashForecast {
   const end = addDays(today, days)
   const inScope = (id: string) => !projectIds || projectIds.has(id)
+  const costInScope = (id: string) => (id ? inScope(id) : companyWide)
   let cin: Totals = {}, cout: Totals = {}
+  const billed = new Set<string>()
+  for (const b of bills) {
+    if (b.scheduleKey && b.status !== 'void') billed.add(b.scheduleKey)
+    const owed = billBalance(b)
+    if (b.status === 'void' || b.status === 'paid' || owed <= 0 || !b.dueDate || b.dueDate > end || !costInScope(b.projectId)) continue
+    cout = addTo(cout, curOf(b), owed)
+  }
   for (const i of invoices) {
     if (i.status !== 'sent' || !inScope(i.projectId)) continue
     const due = i.dueDate || i.issueDate
@@ -108,8 +125,9 @@ export function cashForecast(
   for (const a of buildAgenda(schedules, events, projects, today, days, invoices)) {
     if (a.amount == null || !a.schedule) continue
     if (a.kind === 'pay') {
-      // Company-wide payables ('' project) always count; project ones follow the filter.
-      if (a.date <= end && (!a.projectId || inScope(a.projectId))) cout = addTo(cout, a.currency, a.amount)
+      // An occurrence with an incoming invoice recorded is counted through that invoice above.
+      if (billed.has(eventKey(a.schedule.id, a.scheduleDate ?? a.date))) continue
+      if (a.date <= end && costInScope(a.projectId)) cout = addTo(cout, a.currency, a.amount)
       continue
     }
     if (!inScope(a.projectId)) continue
@@ -144,10 +162,18 @@ export function monthlyFlow(invoices: Invoice[], today: string, n = 6): MonthBar
     const b = i.issueDate && at(i.issueDate)
     if (b) b.billed = addTo(b.billed, c, invoiceTotal(i))
     if (i.payments?.length) {
+      let got = 0
       for (const p of i.payments) {
+        got += p.amount + (p.withheld || 0)
         const slot = p.date && at(p.date)
         if (slot) slot.collected = addTo(slot.collected, c, p.amount + (p.withheld || 0))
       }
+      // Marked paid although the payments add up to less: the rest counts as settled on the last payment date,
+      // the same way the "Collected" figure (settledAmount) treats it.
+      const rest = i.status === 'paid' ? invoiceTotal(i) - got : 0
+      const last = i.payments.reduce((d, p) => (p.date > d ? p.date : d), '')
+      const slot = rest > 0 && last ? at(last) : undefined
+      if (slot) slot.collected = addTo(slot.collected, c, rest)
     } else if (i.status === 'paid') {
       // Marked paid before payments were tracked: count it when it was due (best guess).
       const slot = at(i.dueDate || i.issueDate)

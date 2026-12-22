@@ -1,5 +1,6 @@
 import { useStore } from '@/store'
-import { fetchCandidates, fetchJobRoles, fetchPositions, fetchProjects, fetchStatuses, fetchTalents, flushAll } from './hr'
+import { fetchCandidates, fetchJobRoles, fetchPositions, fetchProjects, fetchStatuses, fetchTalents, flushAll, newId } from './hr'
+import { rolesFromPositions } from '@/lib/jobRoles'
 import { setResync } from './status'
 import { ApiError } from './client'
 
@@ -9,20 +10,21 @@ const orEmpty = <T>(p: Promise<T[]>): Promise<T[]> => p.catch((e) => { if (e ins
 /** Replace projects, positions, talents and candidates in the store with what the server has. */
 export async function hydrateHr(): Promise<void> {
   flushAll()
-  // Role catalog: an older server without /job-roles keeps the browser's own copy (null = leave it alone).
+  // Role catalog: a server without /job-roles yet (null) gets a catalog built from the position titles, for display.
   const [projects, talents, statuses, jobRoles] = await Promise.all([fetchProjects(), orEmpty(fetchTalents()), fetchStatuses().catch(() => null), orEmpty(fetchJobRoles()).catch(() => null)])
   const perProject = await Promise.all(projects.map(async (p) => [await orEmpty(fetchPositions(p.id)), await orEmpty(fetchCandidates(p.id))] as const))
+  const positions = perProject.flatMap(([pos]) => pos)
   useStore.setState((s) => {
     const files = new Map(s.projects.map((p) => [p.id, p.files]))
     const merged = projects.map((p) => (files.get(p.id) ? { ...p, files: files.get(p.id) } : p))
     const active = merged.some((p) => p.id === s.activeProjectId) ? s.activeProjectId : (merged.find((p) => p.status === 'active') ?? merged[0])?.id ?? ''
     return {
       projects: merged,
-      positions: perProject.flatMap(([pos]) => pos),
+      positions,
       candidates: perProject.flatMap(([, c]) => c),
       talents,
       ...(statuses ? { statuses } : {}),
-      ...(jobRoles ? { jobRoles } : {}),
+      jobRoles: jobRoles ?? rolesFromPositions(positions, [], newId),
       activeProjectId: active,
     }
   })

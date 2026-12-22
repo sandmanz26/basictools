@@ -7,7 +7,7 @@ import { Card, Empty, HealthBadge, PageHeader, pageCls } from '@/components/pm/u
 import { useStore } from '@/store'
 import { money } from '@/lib/pm'
 import { CURRENCIES, fmtTotals, type Totals } from '@/lib/money'
-import { cashForecast, financeFlag, monthlyFlow, projectFinance, summarize, type ProjectFinance } from '@/lib/finance'
+import { cashForecast, financeFlag, isEmptyTotals, monthlyFlow, projectFinance, summarize, type ProjectFinance } from '@/lib/finance'
 import { localToday } from '@/lib/billing'
 import { downloadCsv } from '@/lib/csv'
 import { exportName } from '@/lib/importExport'
@@ -38,7 +38,7 @@ function Kpi({ icon: Icon, label, value, sub, tone }: { icon: typeof Wallet; lab
 }
 
 export default function PmFinance() {
-  const { projects, invoices, budget, schedules, scheduleEvents, setProject } = useStore()
+  const { projects, invoices, bills, budget, schedules, scheduleEvents, setProject } = useStore()
   const nav = useNavigate()
   const today = localToday()
   const [status, setStatus] = useState('active')
@@ -53,7 +53,7 @@ export default function PmFinance() {
   const scopeIds = useMemo(() => new Set(scoped.map((p) => p.id)), [scoped])
 
   const rows = useMemo(() => {
-    const list = scoped.map((p) => projectFinance(p, invoices, budget, today))
+    const list = scoped.map((p) => projectFinance(p, invoices, budget, today, bills))
     const val = (r: ProjectFinance): number | Totals | string => {
       switch (sort.key) {
         case 'name': return r.name.toLowerCase()
@@ -67,11 +67,13 @@ export default function PmFinance() {
       const c = typeof x === 'string' ? x.localeCompare(y as string) : typeof x === 'number' ? x - (y as number) : cmpTotals(x, y as Totals)
       return c * sort.dir || a.name.localeCompare(b.name)
     })
-  }, [scoped, invoices, budget, today, sort])
+  }, [scoped, invoices, budget, today, sort, bills])
 
   const sum = summarize(rows)
-  const f30 = cashForecast(30, today, invoices, schedules, scheduleEvents, projects, scopeIds)
-  const f90 = cashForecast(90, today, invoices, schedules, scheduleEvents, projects, scopeIds)
+  // Company-wide costs (no project) only belong in "out" while the view is not narrowed to some clients / PMs.
+  const companyWide = !client && !manager && status !== 'archived'
+  const f30 = cashForecast(30, today, invoices, schedules, scheduleEvents, projects, scopeIds, bills, companyWide)
+  const f90 = cashForecast(90, today, invoices, schedules, scheduleEvents, projects, scopeIds, bills, companyWide)
   const months = monthlyFlow(invoices.filter((i) => scopeIds.has(i.projectId)), today)
 
   const filtered = !!(client || manager || status !== 'active')
@@ -79,10 +81,10 @@ export default function PmFinance() {
   const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === 'name' ? 1 : -1 }))
 
   const exportRows = () => downloadCsv(exportName('project-finance'), [
-    ['Project', 'State', 'Client', 'PM', 'Budget (IDR)', 'Billed', 'Paid', 'Outstanding', 'Overdue', 'Overdue invoices', 'Cost planned (IDR)', 'Cost actual (IDR)', 'Margin estimate', 'Flag'],
+    ['Project', 'State', 'Client', 'PM', 'Budget (IDR)', 'Billed', 'Paid', 'Outstanding', 'Overdue', 'Overdue invoices', 'Cost planned (IDR)', 'Cost actual (IDR)', 'Vendor invoices', 'Margin estimate', 'Flag'],
     ...rows.map((r) => [
       r.name, r.status, r.client, r.manager, r.budget ?? '', fmtTotals(r.billed), fmtTotals(r.paid), fmtTotals(r.outstanding), fmtTotals(r.overdue),
-      r.overdueCount, r.costPlanned, r.costActual, fmtTotals(r.margin), financeFlag(r).label,
+      r.overdueCount, r.costPlanned, r.costActual, fmtTotals(r.vendorCost), fmtTotals(r.margin), financeFlag(r).label,
     ]),
   ])
 
@@ -121,9 +123,9 @@ export default function PmFinance() {
           <Kpi icon={TriangleAlert} label="Overdue" value={fmtTotals(sum.overdue, true)} tone={sum.overdueCount ? 'text-red-600' : undefined}
             sub={sum.overdueCount ? <span className="font-medium text-red-600">{sum.overdueCount} invoice{sum.overdueCount === 1 ? '' : 's'} past due</span> : 'none overdue'} />
           <Kpi icon={CircleDollarSign} label="Costs (actual / planned)" value={`${money(sum.costActual)} / ${money(sum.costPlanned)}`}
-            tone={costPct != null && costPct > 100 ? 'text-amber-600' : undefined} sub={costPct == null ? 'no budget lines' : `${costPct}% of planned spent`} />
-          <Kpi icon={CalendarClock} label="Expected in, next 30 days" value={fmtTotals(f30.in, true)} sub={<>Out: {fmtTotals(f30.out, true)}</>} />
-          <Kpi icon={CalendarClock} label="Expected in, next 90 days" value={fmtTotals(f90.in, true)} sub={<>Out: {fmtTotals(f90.out, true)}</>} />
+            tone={costPct != null && costPct > 100 ? 'text-amber-600' : undefined} sub={<>{costPct == null ? 'no budget lines' : `${costPct}% of planned spent`}{!isEmptyTotals(sum.vendorCost) && <> · vendor invoices {fmtTotals(sum.vendorCost, true)}</>}</>} />
+          <Kpi icon={CalendarClock} label="Expected in, next 30 days" value={fmtTotals(f30.in, true)} sub={<>Out: {fmtTotals(f30.out, true)}{!companyWide && ' (these projects only)'}</>} />
+          <Kpi icon={CalendarClock} label="Expected in, next 90 days" value={fmtTotals(f90.in, true)} sub={<>Out: {fmtTotals(f90.out, true)}{!companyWide && ' (these projects only)'}</>} />
         </div>
 
         <MonthChart months={months} />
@@ -158,7 +160,8 @@ export default function PmFinance() {
                         {r.overdueCount ? <>{fmtTotals(r.overdue, true)}<div className="text-xs">{r.overdueCount} invoice{r.overdueCount === 1 ? '' : 's'}</div></> : <span className="text-muted-foreground">—</span>}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">
-                        {r.costPlanned || r.costActual ? <>{money(r.costActual)} / {money(r.costPlanned)}{r.costPct != null && <div className={cn('text-xs', r.costPct > 100 ? 'font-medium text-amber-600' : 'text-muted-foreground')}>{Math.round(r.costPct)}%</div>}</> : <span className="text-muted-foreground">—</span>}
+                        {r.costPlanned || r.costActual ? <>{money(r.costActual)} / {money(r.costPlanned)}{r.costPct != null && <div className={cn('text-xs', r.costPct > 100 ? 'font-medium text-amber-600' : 'text-muted-foreground')}>{Math.round(r.costPct)}%</div>}</> : !isEmptyTotals(r.vendorCost) ? null : <span className="text-muted-foreground">—</span>}
+                        {!isEmptyTotals(r.vendorCost) && <div className="text-xs text-muted-foreground">vendor inv. {fmtTotals(r.vendorCost, true)}</div>}
                       </td>
                       <td className={cn('px-3 py-2.5 text-right tabular-nums', (r.margin.IDR ?? 0) < 0 && 'text-red-600')}>{fmtTotals(r.margin, true)}</td>
                       <td className="px-3 py-2.5">
@@ -175,8 +178,10 @@ export default function PmFinance() {
           </div>
         )}
         <p className="text-xs text-muted-foreground">
-          Margin estimate = billed minus actual cost from budget lines. Budgets and costs are in rupiah, so other currencies are shown as billed.
-          Expected cash counts open invoices by due date, invoices schedules still have to release (release date plus payment term) and payable schedules.
+          Margin estimate = billed minus incoming (vendor) invoices booked on the project minus the actual cost on budget lines. Budget lines are in rupiah.
+          Do not also enter a vendor invoice as a budget-line actual, or it is counted twice.
+          Expected cash in counts open invoices by due date and invoices schedules still have to release (release date plus payment term);
+          out counts open incoming invoices by due date and payable schedules that have no incoming invoice yet.
         </p>
       </div>
     </div>

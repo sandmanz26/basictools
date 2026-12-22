@@ -158,8 +158,7 @@ export function localToIso(date: string, time: string, tz: string): string {
 /** Should we nudge the user to clock in? Workday, past start + grace, nothing recorded today. */
 export function needsClockIn(rules: Rules, now: Date, current: unknown | null, workedToday: boolean): boolean {
   if (current || workedToday) return false
-  const day = new Date(localDate(now.toISOString(), rules.timeZone) + 'T00:00:00Z').getUTCDay()
-  if (!rules.workDays.includes(day)) return false
+  if (!rules.workDays.includes(isoWeekday(localDate(now.toISOString(), rules.timeZone)))) return false // workDays: 1 = Mon … 7 = Sun
   const [h, m] = rules.workStart.split(':').map(Number)
   return localMinutes(now.toISOString(), rules.timeZone) >= h * 60 + m + rules.graceMinutes
 }

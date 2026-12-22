@@ -35,13 +35,23 @@ function firstDate(s: Schedule, occ: string | undefined): string {
   return occ ?? s.startDate
 }
 
+/**
+ * Day of month like the app does it: 0 = last day; 29–31 fall back to the month's last day when the month is shorter
+ * (calendars would otherwise skip e.g. February). "The last of 28…31 that exists" = BYMONTHDAY list + BYSETPOS=-1.
+ */
+export function byMonthDay(day: number): string {
+  if (day === 0) return 'BYMONTHDAY=-1'
+  if (day <= 28) return `BYMONTHDAY=${day}`
+  return `BYMONTHDAY=${Array.from({ length: day - 27 }, (_, i) => 28 + i).join(',')};BYSETPOS=-1`
+}
+
 function rrule(s: Schedule): string {
   const until = s.endDate ? `;UNTIL=${compact(s.endDate)}` : ''
   switch (s.frequency) {
     case 'weekly': return `FREQ=WEEKLY;BYDAY=${DAYS[s.weekday ?? new Date(s.startDate + 'T00:00:00').getDay()]}${until}`
     case 'biweekly': return `FREQ=WEEKLY;INTERVAL=2;BYDAY=${DAYS[s.weekday ?? new Date(s.startDate + 'T00:00:00').getDay()]}${until}`
-    case 'monthly': return `FREQ=MONTHLY;BYMONTHDAY=${s.day === 0 ? -1 : s.day}${until}`
-    case 'quarterly': return `FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=${s.day === 0 ? -1 : s.day}${until}`
+    case 'monthly': return `FREQ=MONTHLY;${byMonthDay(s.day)}${until}`
+    case 'quarterly': return `FREQ=MONTHLY;INTERVAL=3;${byMonthDay(s.day)}${until}`
     case 'yearly': return `FREQ=YEARLY${until}`
     default: return ''
   }

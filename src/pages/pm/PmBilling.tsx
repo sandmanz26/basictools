@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { nanoid } from 'nanoid'
 import { Link, useNavigate } from 'react-router-dom'
-import { Bell, BellRing, CalendarPlus, CheckCheck, Paperclip, Download, FilePlus2, FileText, Mail, Pencil, Plus, SkipForward, Trash2, Upload, WandSparkles } from 'lucide-react'
+import { Bell, BellRing, Inbox, CalendarPlus, CheckCheck, Paperclip, Download, FilePlus2, FileText, Mail, Pencil, Plus, SkipForward, Trash2, Upload, WandSparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NumberInput } from '@/components/NumberInput'
@@ -26,7 +26,7 @@ import { fmtDate } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { FilesCard } from '@/components/FilesCard'
 import { CalendarReminderButton } from '@/components/pm/CalendarReminderButton'
-import { reminderFromAgenda, reminderFromSchedule } from '@/lib/calendarReminder'
+import { agendaLeadDays, reminderFromAgenda, reminderFromSchedule } from '@/lib/calendarReminder'
 import { currencyOptions, decimalsOf, fmtMoney, fmtTotals, sumBy } from '@/lib/money'
 import { defaultBankId } from '@/store'
 import type { Currency, Schedule, ScheduleTemplate } from '@/types'
@@ -41,7 +41,7 @@ type Mark = { item: AgendaItem; mode: 'release' | 'paid' }
 const cur = (s: Schedule): Currency => s.currency ?? 'IDR'
 
 export default function PmBilling() {
-  const { schedules, scheduleEvents, projects, invoices, billingProfile, addSchedule, updateSchedule, deleteSchedule, setScheduleEvent, createInvoiceFromSchedule, addPayment, setProject, msConfig } = useStore()
+  const { schedules, scheduleEvents, projects, invoices, bills, billingProfile, addSchedule, updateSchedule, deleteSchedule, setScheduleEvent, createInvoiceFromSchedule, addPayment, setProject, msConfig } = useStore()
   const nav = useNavigate()
   const canEdit = useCan()('pm.invoice')
   const ms = useMicrosoft()
@@ -184,7 +184,7 @@ export default function PmBilling() {
                         <div className="truncate text-xs text-muted-foreground">{[projName(it.projectId), it.pic && `PIC ${it.pic}`, it.event?.invoiceNo && `Invoice ${it.event.invoiceNo}`, it.kind === 'pay' && it.schedule?.payTo?.bank && `Pay to ${it.schedule.payTo.bank} ${it.schedule.payTo.account}`, it.kind === 'release' && invoiceOf(it)?.status === 'draft' && 'Draft ready'].filter(Boolean).join(' · ')}</div>
                       </div>
                       {it.amount != null && <div className="w-36 text-right tabular-nums">{rp(it.amount, it.currency)}</div>}
-                      <CalendarReminderButton label="" size="icon-sm" variant="ghost" reminder={reminderFromAgenda(it, projName(it.projectId), it.schedule?.leadDays ?? 1, window.location.origin)} />
+                      <CalendarReminderButton label="" size="icon-sm" variant="ghost" reminder={reminderFromAgenda(it, projName(it.projectId), agendaLeadDays(it), window.location.origin)} />
                       {canEdit && it.schedule && (() => {
                         const inv = invoiceOf(it)
                         const proj = it.schedule.projectId
@@ -195,6 +195,11 @@ export default function PmBilling() {
                               : <Button size="sm" onClick={() => createFor(it)}><FilePlus2 /> Create invoice</Button>)}
                             {it.kind === 'release' && !proj && <span className="text-xs text-muted-foreground">Link a project to generate it</span>}
                             {it.kind === 'collect' && inv && <Button size="sm" variant="outline" onClick={() => goInvoice(proj, inv.id)}><FileText /> Invoice</Button>}
+                            {it.kind === 'pay' && (() => {
+                              const key = eventKey(it.schedule.id, it.scheduleDate ?? it.date)
+                              const bill = bills.find((b) => b.scheduleKey === key && b.status !== 'void')
+                              return <Button size="sm" variant="outline" title={bill ? 'Open the incoming invoice recorded for this bill' : 'Record the vendor’s invoice for this bill'} onClick={() => nav(bill ? `/pm/bills?open=${bill.id}` : `/pm/bills?from=${encodeURIComponent(key)}`)}><Inbox /> {bill ? 'Vendor invoice' : 'Record invoice'}</Button>
+                            })()}
                             <Button size="sm" variant={it.kind === 'release' && proj ? 'outline' : 'default'} onClick={() => startMark(it, it.kind === 'release' ? 'release' : 'paid')}><CheckCheck /> {it.kind === 'release' ? 'Sent already' : it.kind === 'collect' ? 'Mark received' : 'Mark paid'}</Button>
                             <Button size="icon-sm" variant="ghost" title="Files (vendor invoice, proof of payment…)" onClick={() => setFilesFor(it)}><Paperclip />{(it.event?.attachments?.length ?? 0) > 0 && <span className="text-[10px]">{it.event?.attachments?.length}</span>}</Button>
                             <Button size="icon-sm" variant="ghost" title="Skip this one" onClick={() => skip(it)}><SkipForward /></Button>

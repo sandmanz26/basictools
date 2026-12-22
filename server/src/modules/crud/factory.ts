@@ -42,6 +42,8 @@ export interface CrudConfig<T extends CrudTable, TIn extends z.ZodObject, TOut e
   search?: PgColumn[]
   orderBy?: PgColumn
   validate?: (ctx: ValidateContext) => Promise<void>
+  /** Error to throw when an insert/update hits a unique index (two requests racing past `validate`). Default: rethrow. */
+  onUnique?: () => Error
   /** Runs just before a delete, for cleanup the foreign keys do not cover. */
   beforeDelete?: (ctx: { db: Db; id: string }) => Promise<void>
 }
@@ -57,6 +59,10 @@ export function registerCrud<T extends CrudTable, TIn extends z.ZodObject, TOut 
   const readPre = [authenticate, requireAnyPermission(...cfg.read)]
   const writePre = [authenticate, requireAnyPermission(...cfg.write)]
   const idCol = cfg.table.id
+  const isUnique = (e: unknown) => (e as { code?: string })?.code === '23505' || (e as { cause?: { code?: string } })?.cause?.code === '23505'
+  const mapUnique = async <R,>(run: () => Promise<R>): Promise<R> => {
+    try { return await run() } catch (e) { if (cfg.onUnique && isUnique(e)) throw cfg.onUnique(); throw e }
+  }
   const projectCol = cfg.projectColumn
   const filterShape = Object.fromEntries(Object.keys(cfg.filters ?? {}).map((k) => [k, z.string().max(120).optional()]))
   const query = z.object({
@@ -122,7 +128,7 @@ export function registerCrud<T extends CrudTable, TIn extends z.ZodObject, TOut 
       const data = req.body as Record<string, unknown>
       await cfg.validate?.({ db, projectId, data, existing: null })
       const values = { ...data, ...(projectCol && projectId ? { projectId } : {}) } as T['$inferInsert']
-      const rows = (await db.insert(cfg.table).values(values).returning()) as unknown as Record<string, unknown>[]
+      const rows = (await mapUnique(() => db.insert(cfg.table).values(values).returning())) as unknown as Record<string, unknown>[]
       const row = rows[0]
       const id = row?.id as string | undefined
       if (!row || !id) throw new Error(`${cfg.entity} insert failed`)
@@ -137,7 +143,7 @@ export function registerCrud<T extends CrudTable, TIn extends z.ZodObject, TOut 
     const data = req.body as Record<string, unknown>
     await cfg.validate?.({ db, projectId: (existing.projectId as string | undefined) ?? null, data, existing })
     if (Object.keys(data).length === 0) return existing
-    const rows = (await db.update(cfg.table).set(data as Partial<T['$inferInsert']>).where(eq(idCol, id)).returning()) as unknown as Record<string, unknown>[]
+    const rows = (await mapUnique(() => db.update(cfg.table).set(data as Partial<T['$inferInsert']>).where(eq(idCol, id)).returning())) as unknown as Record<string, unknown>[]
     await audit(db, req, { action: `${cfg.entity}.update`, entity: cfg.entity, entityId: id, meta: { fields: Object.keys(data) } })
     return rows[0] ?? existing
   } })

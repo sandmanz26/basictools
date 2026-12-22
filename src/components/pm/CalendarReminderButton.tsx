@@ -7,8 +7,9 @@ import { useStore } from '@/store'
 import { useMicrosoft } from '@/lib/useMicrosoft'
 import { createReminderEvent } from '@/lib/microsoft'
 import { downloadIcs } from '@/lib/ics'
-import { REMINDER_DAY_CHOICES, googleCalendarLink, icsFileName, outlookWebLink, reminderToGraphEvent, reminderToIcs, type Reminder } from '@/lib/calendarReminder'
+import { REMINDER_DAY_CHOICES, forUpcoming, googleCalendarLink, icsFileName, outlookWebLink, reminderToGraphEvent, reminderToIcs, type Reminder } from '@/lib/calendarReminder'
 import { fmtDate } from '@/lib/constants'
+import { localToday } from '@/lib/billing'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -24,8 +25,9 @@ interface Props {
  * "Add reminder": put an invoice / billing date in the Teams (Outlook) calendar via Microsoft Graph,
  * download it as .ics for the laptop calendar, or open Outlook web / Google Calendar prefilled.
  */
-export function CalendarReminderButton({ reminder, label = 'Add reminder', size, variant = 'outline', className }: Props) {
+export function CalendarReminderButton({ reminder: given, label = 'Add reminder', size, variant = 'outline', className }: Props) {
   const iconOnly = !label
+  const reminder = given && forUpcoming(given, localToday())
   return (
     <Popover>
       <PopoverTrigger

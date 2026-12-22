@@ -730,9 +730,9 @@ CREATE TABLE "job_roles" (
 CREATE UNIQUE INDEX "job_roles_title_uq" ON "job_roles" USING btree (lower("title"));
 -- Seed the catalog from the position titles that already exist (one row per title, case-insensitive).
 INSERT INTO "job_roles" ("title", "department", "level")
-SELECT DISTINCT ON (lower(trim("title"))) trim("title"), "department", "level"
+SELECT DISTINCT ON (lower(regexp_replace(trim("title"), '\s+', ' ', 'g'))) regexp_replace(trim("title"), '\s+', ' ', 'g'), "department", "level"
 FROM "positions"
 WHERE trim("title") <> '' AND lower(trim("title")) <> 'new position'
-ORDER BY lower(trim("title")), "created_at"
+ORDER BY lower(regexp_replace(trim("title"), '\s+', ' ', 'g')), "created_at"
 ON CONFLICT DO NOTHING;
 
