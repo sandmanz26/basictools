@@ -24,7 +24,7 @@ export function PositionCell({ candidate, positions, readOnly, placeholder = 'Se
   ]
   return (
     <>
-      <SelectCell value={candidate.positionId} options={options} readOnly={readOnly} placeholder={placeholder}
+      <SelectCell value={candidate.positionId} options={options} readOnly={readOnly} placeholder={readOnly ? '—' : placeholder}
         onChange={(v) => (v === NEW ? setOpen(true) : updateCandidate(candidate.id, { positionId: v }))} />
       {open && <NewPositionDialog projectId={candidate.projectId} onClose={() => setOpen(false)} onCreated={(id) => updateCandidate(candidate.id, { positionId: id })} />}
     </>

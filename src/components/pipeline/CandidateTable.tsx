@@ -13,6 +13,8 @@ export interface ViewMode {
   showSalary: boolean
   showContact: boolean
   canDelete?: boolean
+  /** Opened by someone outside the company: hide the fields that stay internal (source, score, notes, interviewer). */
+  external?: boolean
 }
 
 type SortKey = 'name' | 'stage' | 'salary' | 'score'
@@ -68,7 +70,7 @@ export function CandidateTable({
             <th rowSpan={2} className={cn(th, 'sticky left-0 z-30 w-10 text-center')}>No</th>
             <th rowSpan={2} className={cn(th, 'sticky left-10 z-30 w-60')}><SortLabel k="name">Candidate</SortLabel></th>
             <th rowSpan={2} className={cn(th, 'w-44')}>Position</th>
-            <th rowSpan={2} className={cn(th, 'w-28')}>Source</th>
+            {!mode.external && <th rowSpan={2} className={cn(th, 'w-28')}>Source</th>}
             <th rowSpan={2} className={cn(th, 'w-32')}><SortLabel k="score">Tech Screening</SortLabel></th>
             {mode.showSalary && <th rowSpan={2} className={cn(th, 'w-48')}><SortLabel k="salary">Expected Salary</SortLabel></th>}
             <th rowSpan={2} className={cn(th, 'w-28')}>Working</th>
@@ -102,14 +104,14 @@ export function CandidateTable({
                   )}
                 </td>
                 <td className={cell}><PositionCell candidate={c} positions={positions} readOnly={ro} /></td>
-                <td className={cell}><SelectCell value={c.source} options={SOURCES.map((s) => ({ value: s, label: s }))} readOnly={ro} onChange={(v) => updateCandidate(c.id, { source: v })} /></td>
+                {!mode.external && <td className={cell}><SelectCell value={c.source} options={SOURCES.map((s) => ({ value: s, label: s }))} readOnly={ro} onChange={(v) => updateCandidate(c.id, { source: v })} /></td>}
                 <td className={cell}>
                   <div className="flex items-center">
-                    <div className="w-14 shrink-0">
+                    {!mode.external && <div className="w-14 shrink-0">
                       <NumberCell value={c.screeningScore} readOnly={ro} placeholder="0-100"
                         onCommit={(v) => updateCandidate(c.id, { screeningScore: v, screeningResult: v == null ? 'pending' : v >= 65 ? 'pass' : 'fail' })} />
-                    </div>
-                    <span className={cn('mr-1 rounded px-1 py-0.5 text-[10px] font-medium', RESULT_META[c.screeningResult].tone)}>{RESULT_META[c.screeningResult].label}</span>
+                    </div>}
+                    <span className={cn('mx-1 rounded px-1 py-0.5 text-[10px] font-medium', RESULT_META[c.screeningResult].tone)}>{RESULT_META[c.screeningResult].label}</span>
                   </div>
                 </td>
                 {mode.showSalary && (

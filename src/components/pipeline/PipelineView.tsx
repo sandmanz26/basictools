@@ -37,7 +37,7 @@ export function PipelineView({
             </TabsList>
           </Tabs>
         )}
-        <FilterBar filters={filters} onChange={setFilters} positions={positions} stages={stages} owners={owners} showSalary={mode.showSalary} />
+        <FilterBar filters={filters} onChange={setFilters} positions={positions} stages={stages} owners={owners} showSalary={mode.showSalary} external={mode.external} />
         <div className="ml-auto flex items-center gap-3">
           <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">{rows.length} of {candidates.filter((c) => c.archived === filters.archived).length}</span>
           {toolbarExtra?.(rows)}
@@ -50,7 +50,7 @@ export function PipelineView({
           <CandidateKanban rows={rows} positions={positions} stages={stages} mode={mode} onOpen={setOpenId} />
         )}
       </div>
-      <CandidateSheet id={openId} onClose={() => setOpenId(null)} positions={positions} stages={stages} mode={mode} />
+      <CandidateSheet candidate={candidates.find((c) => c.id === openId)} onClose={() => setOpenId(null)} positions={positions} stages={stages} mode={mode} />
     </div>
   )
 }

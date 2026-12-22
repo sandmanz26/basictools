@@ -142,9 +142,13 @@ export const positionRoutes: FastifyPluginAsyncZod = async (app) => {
     await one(req.params.id, auth(req).can)
     await db.transaction(async (tx) => {
       // Share links stop pointing at the deleted position (candidates are unlinked by the foreign key).
+      // No positions left would mean "all positions", so a link limited to only this one is switched off instead of opening up.
       await tx
         .update(shareLinks)
-        .set({ positionIds: sql`coalesce((select jsonb_agg(e) from jsonb_array_elements(${shareLinks.positionIds}) e where e <> to_jsonb(${req.params.id}::text)), '[]'::jsonb)` })
+        .set({
+          enabled: sql`${shareLinks.enabled} and exists (select 1 from jsonb_array_elements(${shareLinks.positionIds}) e where e <> to_jsonb(${req.params.id}::text))`,
+          positionIds: sql`coalesce((select jsonb_agg(e) from jsonb_array_elements(${shareLinks.positionIds}) e where e <> to_jsonb(${req.params.id}::text)), '[]'::jsonb)`,
+        })
         .where(sql`${shareLinks.positionIds} @> to_jsonb(${req.params.id}::text)`)
       await tx.delete(positions).where(eq(positions.id, req.params.id))
     })

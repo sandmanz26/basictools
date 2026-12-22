@@ -1031,7 +1031,8 @@ export const useStore = create<State>()(
         set((s) => ({
           positions: s.positions.filter((p) => p.id !== id),
           candidates: s.candidates.map((c) => (c.positionId === id ? { ...c, positionId: '' } : c)),
-          shares: s.shares.map((x) => (x.positionIds.includes(id) ? { ...x, positionIds: x.positionIds.filter((p) => p !== id) } : x)),
+          // An empty list means "all positions": a link limited to only this position is switched off instead of opening up.
+          shares: s.shares.map((x) => { if (!x.positionIds.includes(id)) return x; const positionIds = x.positionIds.filter((p) => p !== id); return { ...x, positionIds, enabled: x.enabled && positionIds.length > 0 } }),
         }))
       },
       upsertQuestion: (pid, q) => {
@@ -1145,7 +1146,8 @@ export function useCurrentUser() {
   return { user, role }
 }
 
+/** Safe without a signed-in user (someone who opened a share link): then nothing is allowed. */
 export function useCan() {
-  const { role } = useCurrentUser()
+  const role = useStore((s) => { const u = s.users.find((x) => x.id === s.currentUserId); return u && s.roles.find((r) => r.id === u.roleId) })
   return (p: Permission) => !!role?.permissions[p]
 }

@@ -44,6 +44,17 @@ describe('deleting things', () => {
     expect((await json(env, 'DELETE', `/positions/${pos}`, admin)).status).toBe(200)
     const [row] = await env.db.select().from(shareLinks).where(eq(shareLinks.id, link))
     expect(row?.positionIds).toEqual([])
+    expect(row?.enabled).toBe(false) // an empty list means "all positions": the link must not open up to every candidate
+  })
+
+  it('a link that still has another position stays on, limited to that one', async () => {
+    const pr = (await json<{ id: string }>(env, 'POST', '/projects', admin, { name: 'D2' })).body.id
+    const mk = async (title: string) => (await json<{ id: string }>(env, 'POST', `/projects/${pr}/positions`, admin, { title })).body.id
+    const [a, b] = [await mk('A'), await mk('B')]
+    const link = (await json<{ id: string }>(env, 'POST', `/projects/${pr}/share-links`, admin, { positionIds: [a, b] })).body.id
+    await json(env, 'DELETE', `/positions/${a}`, admin)
+    const [row] = await env.db.select().from(shareLinks).where(eq(shareLinks.id, link))
+    expect(row).toMatchObject({ positionIds: [b], enabled: true })
   })
 
   it('user delete refuses self and the last admin', async () => {

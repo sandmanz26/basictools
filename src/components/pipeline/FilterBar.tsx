@@ -42,7 +42,7 @@ export function Multi({
 }
 
 export function FilterBar({
-  filters, onChange, positions, stages, owners, showSalary = true,
+  filters, onChange, positions, stages, owners, showSalary = true, external,
 }: {
   filters: Filters
   onChange: (f: Filters) => void
@@ -50,6 +50,8 @@ export function FilterBar({
   stages: Stage[]
   owners: string[]
   showSalary?: boolean
+  /** Visitor of a share link: no filters on data the link does not contain. */
+  external?: boolean
 }) {
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => onChange({ ...filters, [k]: v })
   const n = activeCount(filters)
@@ -87,10 +89,10 @@ export function FilterBar({
             <div className="grid gap-1.5">
               {toggle('Interview in the next 7 days', <CalendarClock className="size-3.5" />, filters.upcoming, 'upcoming')}
               {toggle('Hide rejected', <EyeOff className="size-3.5" />, filters.hideClosed, 'hideClosed')}
-              {toggle('Archived only', <Archive className="size-3.5" />, filters.archived, 'archived')}
+              {!external && toggle('Archived only', <Archive className="size-3.5" />, filters.archived, 'archived')}
             </div>
           </div>
-          <div className="space-y-1.5">
+          {!external && <div className="space-y-1.5">
             <div className="text-xs font-medium text-muted-foreground">Source</div>
             <div className="flex flex-wrap gap-1.5">
               {SOURCES.map((s) => {
@@ -98,7 +100,7 @@ export function FilterBar({
                 return <Button key={s} size="xs" variant={on ? 'default' : 'outline'} onClick={() => set('sources', on ? filters.sources.filter((x) => x !== s) : [...filters.sources, s])}>{s}</Button>
               })}
             </div>
-          </div>
+          </div>}
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-muted-foreground">HR owner</div>
             <div className="flex flex-wrap gap-1.5">

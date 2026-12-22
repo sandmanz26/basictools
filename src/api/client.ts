@@ -77,7 +77,7 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' 
     if (res.status === 401) { accessToken = null; onUnauthorized() }
   }
   // Too many requests in a minute (a big import, or several people behind one office address): wait and go on, do not lose the change.
-  for (let i = 0; res.status === 429 && i < 6 && !path.startsWith('/auth/'); i++) {
+  for (let i = 0; res.status === 429 && i < 6 && opts.auth !== false && !path.startsWith('/auth/'); i++) {
     await new Promise((r) => setTimeout(r, waitMs(res.headers.get('retry-after'))))
     try { res = await send(method, path, body, opts, accessToken) } catch { throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check your connection and try again.') }
   }

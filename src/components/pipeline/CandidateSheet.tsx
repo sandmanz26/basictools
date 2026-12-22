@@ -5,7 +5,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useStore } from '@/store'
-import type { Position, RoundResult, Stage } from '@/types'
+import type { Candidate, Position, RoundResult, Stage } from '@/types'
 import { ARRANGEMENTS, RESCHEDULE_REASONS, RESULT_META, SOURCES, fmtDate, getRound, stageTone } from '@/lib/constants'
 import { Button } from '@/components/ui/button'
 import { Archive, ArchiveRestore, RefreshCw } from 'lucide-react'
@@ -23,15 +23,14 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 export function CandidateSheet({
-  id, onClose, positions, stages, mode,
+  candidate: c, onClose, positions, stages, mode,
 }: {
-  id: string | null
+  candidate: Candidate | undefined
   onClose: () => void
   positions: Position[]
   stages: Stage[]
   mode: ViewMode
 }) {
-  const c = useStore((s) => s.candidates.find((x) => x.id === id))
   const { updateCandidate, updateRound, setRoundResult, rescheduleRound, moveCandidate, archiveCandidate } = useStore()
   const [reason, setReason] = useState(RESCHEDULE_REASONS[0])
   const ro = mode.readOnly
@@ -63,11 +62,11 @@ export function CandidateSheet({
                 <Field label="Position">
                   <PositionCell candidate={c} positions={positions} readOnly={ro} placeholder="No position" />
                 </Field>
-                <Field label="Source"><SelectCell value={c.source} options={SOURCES.map((s) => ({ value: s, label: s }))} readOnly={ro} onChange={(v) => updateCandidate(c.id, { source: v })} /></Field>
+                {!mode.external && <Field label="Source"><SelectCell value={c.source} options={SOURCES.map((s) => ({ value: s, label: s }))} readOnly={ro} onChange={(v) => updateCandidate(c.id, { source: v })} /></Field>}
                 <Field label="Working arrangement"><SelectCell value={c.arrangement} options={ARRANGEMENTS.map((a) => ({ value: a, label: a }))} readOnly={ro} onChange={(v) => updateCandidate(c.id, { arrangement: v as typeof c.arrangement })} /></Field>
-                <Field label="Tech screening score">
+                {!mode.external && <Field label="Tech screening score">
                   <NumberCell value={c.screeningScore} readOnly={ro} onCommit={(v) => updateCandidate(c.id, { screeningScore: v, screeningResult: v == null ? 'pending' : v >= 65 ? 'pass' : 'fail' })} />
-                </Field>
+                </Field>}
                 {mode.showSalary && (
                   <>
                     <Field label="Expected salary min (IDR)"><NumberCell value={c.salaryMin} readOnly={ro} format={(n) => new Intl.NumberFormat('id-ID').format(n)} onCommit={(v) => updateCandidate(c.id, { salaryMin: v })} /></Field>
@@ -76,7 +75,7 @@ export function CandidateSheet({
                 )}
                 <Field label="HR owner"><TextCell value={c.owner} readOnly={ro} onCommit={(v) => updateCandidate(c.id, { owner: v })} /></Field>
               </div>
-              {mode.showContact && <Field label="CV"><CvField talentId={c.talentId} readOnly={ro} /></Field>}
+              {mode.showContact && !mode.external && <Field label="CV"><CvField talentId={c.talentId} readOnly={ro} /></Field>}
               <Field label="Next step"><TextCell value={c.nextStep} readOnly={ro} onCommit={(v) => updateCandidate(c.id, { nextStep: v })} /></Field>
 
               {stages.filter((r) => r.interview).map((r) => {
@@ -88,10 +87,10 @@ export function CandidateSheet({
                     <div className="grid grid-cols-2 gap-3">
                       <Field label="Date"><TextCell type="date" value={rd.date} readOnly={ro} onCommit={(v) => updateRound(c.id, k, { date: v })} /></Field>
                       <Field label="Time"><TextCell type="time" value={rd.time} readOnly={ro} onCommit={(v) => updateRound(c.id, k, { time: v })} /></Field>
-                      <Field label="Interviewer"><TextCell value={rd.interviewer} readOnly={ro} onCommit={(v) => updateRound(c.id, k, { interviewer: v })} /></Field>
+                      {!mode.external && <Field label="Interviewer"><TextCell value={rd.interviewer} readOnly={ro} onCommit={(v) => updateRound(c.id, k, { interviewer: v })} /></Field>}
                       <Field label="Result"><SelectCell value={rd.result} options={resultOpts} readOnly={ro} tone={RESULT_META[rd.result].tone} onChange={(v) => setRoundResult(c.id, k, v as RoundResult)} /></Field>
                     </div>
-                    <Textarea disabled={ro} placeholder="Interview notes" defaultValue={rd.notes} key={c.id + k + (rd.history?.length ?? 0)} onBlur={(e) => updateRound(c.id, k, { notes: e.target.value })} />
+                    {!mode.external && <Textarea disabled={ro} placeholder="Interview notes" defaultValue={rd.notes} key={c.id + k + (rd.history?.length ?? 0)} onBlur={(e) => updateRound(c.id, k, { notes: e.target.value })} />}
                     {!ro && (rd.date || rd.result !== 'pending') && (
                       <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/50 p-2">
                         <span className="text-xs text-muted-foreground">Can’t make it?</span>
@@ -116,13 +115,13 @@ export function CandidateSheet({
                 )
               })}
 
-              {stages.find((x) => x.id === c.stage)?.type === 'lost' && (
+              {stages.find((x) => x.id === c.stage)?.type === 'lost' && !mode.external && (
                 <Field label="Rejection reason"><TextCell value={c.rejectReason} readOnly={ro} onCommit={(v) => updateCandidate(c.id, { rejectReason: v })} /></Field>
               )}
-              <div className="space-y-1">
+              {!mode.external && <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Notes</Label>
                 <Textarea disabled={ro} defaultValue={c.notes} key={c.id + 'n'} onBlur={(e) => updateCandidate(c.id, { notes: e.target.value })} />
-              </div>
+              </div>}
               {!ro && (
                 <Button variant="outline" onClick={() => { archiveCandidate(c.id, !c.archived); onClose() }}>
                   {c.archived ? <ArchiveRestore /> : <Archive />} {c.archived ? 'Restore from archive' : 'Archive candidate'}

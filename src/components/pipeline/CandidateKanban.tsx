@@ -78,7 +78,7 @@ export function CandidateKanban({
                           Test {c.screeningScore}
                         </span>
                       )}
-                      <span className="rounded bg-muted px-1.5 py-0.5">{c.source}</span>
+                      {c.source && <span className="rounded bg-muted px-1.5 py-0.5">{c.source}</span>}
                     </div>
                     {mode.showSalary && (c.salaryMin != null || c.salaryMax != null) && (
                       <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground"><Wallet className="size-3" /> Rp {salaryText(c.salaryMin, c.salaryMax)}</div>
@@ -88,7 +88,7 @@ export function CandidateKanban({
                   </div>
                 )
               })}
-              {items.length === 0 && <div className="py-6 text-center text-xs text-muted-foreground">Drop candidates here</div>}
+              {items.length === 0 && <div className="py-6 text-center text-xs text-muted-foreground">{mode.readOnly ? 'No candidates' : 'Drop candidates here'}</div>}
             </div>
           </div>
         )
