@@ -329,3 +329,24 @@ export async function cancelMeeting(cfg: MsConfig, eventId: string, comment = ''
   try { msg = (await res.json()).error?.message ?? '' } catch { /* ignore */ }
   throw new Error(friendlyMsError(`${res.status} ${msg}`))
 }
+
+/**
+ * Put a private reminder in the signed-in user's own calendar (it shows in Teams and Outlook).
+ * No attendees and no Teams meeting, so nobody else is notified. Needs Calendars.ReadWrite.
+ * `body` is a Graph event, see reminderToGraphEvent() in calendarReminder.ts.
+ */
+export async function createReminderEvent(cfg: MsConfig, body: object): Promise<{ id: string; webLink: string }> {
+  const accessToken = await token(cfg, MS_CAL_WRITE_SCOPES)
+  const res = await fetch('https://graph.microsoft.com/v1.0/me/events', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    let msg = ''
+    try { msg = (await res.json()).error?.message ?? '' } catch { /* ignore */ }
+    throw new Error(friendlyMsError(`${res.status} ${msg}`))
+  }
+  const ev = (await res.json()) as { id: string; webLink?: string }
+  return { id: ev.id, webLink: ev.webLink ?? '' }
+}

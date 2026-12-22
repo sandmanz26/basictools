@@ -5,6 +5,9 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppShell } from '@/components/layout/AppShell'
 const PortfolioPage = lazy(() => import('@/pages/PortfolioPage'))
 const ProjectsPage = lazy(() => import('@/pages/ProjectsPage'))
+const ClientsPage = lazy(() => import('@/pages/company/ClientsPage'))
+const RolesPage = lazy(() => import('@/pages/company/RolesPage'))
+const PmFinance = lazy(() => import('@/pages/pm/PmFinance'))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
 const AttendancePage = lazy(() => import('@/pages/AttendancePage'))
 const HomePage = lazy(() => import('@/pages/HomePage'))
@@ -94,7 +97,11 @@ export default function App() {
             <Route element={<Gate><Outlet /></Gate>}>
             <Route index element={<Home />} />
             <Route path="projects" element={<PortfolioPage />} />
-            <Route path="projects/manage" element={<ProjectsPage />} />
+            <Route path="projects/manage" element={<Navigate to="/company/projects" replace />} />
+            <Route path="company" element={<Navigate to="/company/projects" replace />} />
+            <Route path="company/projects" element={<ProjectsPage />} />
+            <Route path="company/clients" element={<ClientsPage />} />
+            <Route path="company/roles" element={<RolesPage />} />
 
             <Route path="hr" element={<PipelinePage />} />
             <Route path="home" element={<HomePage />} />
@@ -110,6 +117,7 @@ export default function App() {
             <Route path="pm/meetings" element={<PmMeetings />} />
             <Route path="pm/progress" element={<PmProgress />} />
             <Route path="pm/billing" element={<PmBilling />} />
+            <Route path="pm/finance" element={<PmFinance />} />
             <Route path="pm/invoices" element={<PmInvoices />} />
             <Route path="pm/updates" element={<Feature id="updates"><PmUpdates /></Feature>} />
             <Route path="pm/board" element={<Feature id="board"><PmBoard /></Feature>} />

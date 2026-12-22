@@ -15,6 +15,7 @@ import { DEFAULT_RULES, buildReport, fmtClock, fmtMinutes, localDate, localToIso
 import { downloadCsv } from '@/lib/csv'
 import { useCan } from '@/store'
 import type { AttendanceRecord } from '@/types'
+import { ATTENDANCE_CHANGED, notifyAttendanceChanged } from '@/components/layout/ClockWidget'
 
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Try again.')
 const addDays = (day: string, n: number) => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
@@ -77,6 +78,7 @@ function MyAttendance({ rules }: { rules: Rules }) {
     try { setData(await attendanceApi.me(from, today)); setError('') } catch (e) { setError(errText(e)) }
   }, [from, today])
   useEffect(() => { void load() }, [load])
+  useEffect(() => { const f = () => void load(); window.addEventListener(ATTENDANCE_CHANGED, f); return () => window.removeEventListener(ATTENDANCE_CHANGED, f) }, [load])
 
   const act = async (kind: 'in' | 'out') => {
     setBusy(true); setError(''); setDone('')
@@ -86,6 +88,7 @@ function MyAttendance({ rules }: { rules: Rules }) {
       setDone(kind === 'in' ? `Clocked in at ${fmtClock(r.clockIn, rules.timeZone)}.` : `Clocked out at ${fmtClock(r.clockOut, rules.timeZone)}. Worked ${fmtMinutes(sessionMinutes(r, new Date()))} this session.`)
     } catch (e) { setError(errText(e)) }
     await load() // always refresh: a 409 may have changed things (e.g. a missed clock-out)
+    notifyAttendanceChanged() // keep the sidebar clock in step
     setBusy(false)
   }
 

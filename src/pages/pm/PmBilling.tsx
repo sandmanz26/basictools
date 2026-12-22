@@ -25,6 +25,8 @@ import { enableAlerts, alertsEnabled } from '@/lib/alerts'
 import { fmtDate } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { FilesCard } from '@/components/FilesCard'
+import { CalendarReminderButton } from '@/components/pm/CalendarReminderButton'
+import { reminderFromAgenda, reminderFromSchedule } from '@/lib/calendarReminder'
 import { currencyOptions, decimalsOf, fmtMoney, fmtTotals, sumBy } from '@/lib/money'
 import { defaultBankId } from '@/store'
 import type { Currency, Schedule, ScheduleTemplate } from '@/types'
@@ -147,7 +149,7 @@ export default function PmBilling() {
           <BellRing className="size-4 text-muted-foreground" />
           <span className="text-muted-foreground">Get nudged:</span>
           <Button size="sm" variant="outline" disabled={alertsOn} onClick={async () => setAlertsOn(await enableAlerts())}><Bell /> {alertsOn ? 'Desktop alerts on' : 'Turn on desktop alerts'}</Button>
-          <Button size="sm" variant="outline" onClick={() => downloadIcs('billing-reminders.ics', schedulesToIcs(schedules, projects, (sc) => nextOccurrence(sc, today)))}><CalendarPlus /> Add to my calendar</Button>
+          <Button size="sm" variant="outline" onClick={() => downloadIcs('billing-reminders.ics', schedulesToIcs(schedules, projects, (sc) => nextOccurrence(sc, today)))} title="One repeating event per schedule, for Apple Calendar, Outlook or Google. For a single item use the calendar icon on its row (also adds straight to Teams)."><CalendarPlus /> All schedules to calendar (.ics)</Button>
           <Button size="sm" variant="outline" disabled={!ms.account || urgent.length === 0} onClick={() => void emailMe()}><Mail /> Email me this list</Button>
           {!ms.account && <span className="text-xs text-muted-foreground">Connect Microsoft in <Link to="/mkt/settings" className="underline">settings</Link> to email yourself.</span>}
           {mailMsg && <span className="text-xs text-muted-foreground">{mailMsg}</span>}
@@ -182,6 +184,7 @@ export default function PmBilling() {
                         <div className="truncate text-xs text-muted-foreground">{[projName(it.projectId), it.pic && `PIC ${it.pic}`, it.event?.invoiceNo && `Invoice ${it.event.invoiceNo}`, it.kind === 'pay' && it.schedule?.payTo?.bank && `Pay to ${it.schedule.payTo.bank} ${it.schedule.payTo.account}`, it.kind === 'release' && invoiceOf(it)?.status === 'draft' && 'Draft ready'].filter(Boolean).join(' · ')}</div>
                       </div>
                       {it.amount != null && <div className="w-36 text-right tabular-nums">{rp(it.amount, it.currency)}</div>}
+                      <CalendarReminderButton label="" size="icon-sm" variant="ghost" reminder={reminderFromAgenda(it, projName(it.projectId), it.schedule?.leadDays ?? 1, window.location.origin)} />
                       {canEdit && it.schedule && (() => {
                         const inv = invoiceOf(it)
                         const proj = it.schedule.projectId
@@ -210,7 +213,7 @@ export default function PmBilling() {
               <div className="overflow-x-auto rounded-xl border">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
-                    <tr><th className="px-3 py-2">Type</th><th className="px-3 py-2">Client / vendor</th><th className="px-3 py-2">Amount</th><th className="px-3 py-2">Repeats</th><th className="px-3 py-2">Period</th><th className="px-3 py-2">Next</th><th className="px-3 py-2">PIC</th><th className="px-3 py-2">On</th><th className="w-20" /></tr>
+                    <tr><th className="px-3 py-2">Type</th><th className="px-3 py-2">Client / vendor</th><th className="px-3 py-2">Amount</th><th className="px-3 py-2">Repeats</th><th className="px-3 py-2">Period</th><th className="px-3 py-2">Next</th><th className="px-3 py-2">PIC</th><th className="px-3 py-2">On</th><th className="w-24" /></tr>
                   </thead>
                   <tbody>
                     {schedules.map((s) => (
@@ -223,7 +226,7 @@ export default function PmBilling() {
                         <td className="px-3 py-2 whitespace-nowrap">{fmtDate(nextOccurrence(s, today)) || '—'}</td>
                         <td className="px-3 py-2">{s.pic}</td>
                         <td className="px-3 py-2"><Switch disabled={!canEdit} checked={s.active} onCheckedChange={(v) => updateSchedule(s.id, { active: v })} /></td>
-                        <td className="px-2">{canEdit && <div className="flex"><Button variant="ghost" size="icon-xs" onClick={() => { setIsNew(false); setEditing(s) }}><Pencil /></Button><Button variant="ghost" size="icon-xs" onClick={() => confirm(`Delete schedule “${s.title}”?`) && deleteSchedule(s.id)}><Trash2 className="text-destructive" /></Button></div>}</td>
+                        <td className="px-2"><div className="flex items-center">{(() => { const next = s.active ? nextOccurrence(s, today) : ''; return <CalendarReminderButton label="" size="icon-xs" variant="ghost" reminder={next ? reminderFromSchedule(s, next, projName(s.projectId), window.location.origin) : null} /> })()}{canEdit && <div className="flex"><Button variant="ghost" size="icon-xs" onClick={() => { setIsNew(false); setEditing(s) }}><Pencil /></Button><Button variant="ghost" size="icon-xs" onClick={() => confirm(`Delete schedule “${s.title}”?`) && deleteSchedule(s.id)}><Trash2 className="text-destructive" /></Button></div>}</div></td>
                       </tr>
                     ))}
                   </tbody>

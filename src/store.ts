@@ -13,6 +13,7 @@ import type {
   ScheduleEvent,
   EmailTemplate,
   FieldDef,
+  JobRole,
   Lead,
   MsConfig,
   SentEmail,
@@ -40,7 +41,8 @@ import { DEFAULT_STATUSES, FIELDS_STANDARD, DEFAULT_INFO, DEFAULT_PM_STAGES, NO_
 import { findTalent } from '@/lib/talent'
 import type { ImportRecord } from '@/lib/importExport'
 import { API_ON } from '@/api/client'
-import { fetchCandidates, newId, pushCandidate, pushImport, pushPosition, pushProject, pushTalent } from '@/api/hr'
+import { fetchCandidates, newId, pushCandidate, pushImport, pushJobRole, pushPosition, pushProject, pushTalent } from '@/api/hr'
+import { findRole, rolesFromPositions } from '@/lib/jobRoles'
 import { DEFAULT_LEAD_COLUMNS, DEFAULT_MKT_STAGES, DEFAULT_STAGES, emptyRound, lostStageId, nextStageId, today } from '@/lib/constants'
 
 /** Sent-email history keeps the newest this-many rows (a 4,300-person broadcast must fit). */
@@ -52,6 +54,8 @@ export interface ImportSummary { added: number; updated: number; skipped: number
 interface State {
   projects: Project[]
   positions: Position[]
+  /** Company-wide role catalog (Company data → Roles & positions). Positions pick titles from it. */
+  jobRoles: JobRole[]
   candidates: Candidate[]
   talents: Talent[]
   tasks: PMCollections['tasks']
@@ -155,6 +159,11 @@ interface State {
   updatePosition: (id: string, patch: Partial<Position>) => void
   deletePosition: (id: string) => void
   upsertQuestion: (positionId: string, q: TestQuestion) => void
+  /** Adds a role to the catalog. A title already there (case-insensitive) is not duplicated: its id is returned. */
+  addJobRole: (r: Partial<JobRole> & { title: string }) => string
+  updateJobRole: (id: string, patch: Partial<JobRole>) => void
+  /** Removes a catalog entry only; positions keep their own title text. */
+  deleteJobRole: (id: string) => void
   deleteQuestion: (positionId: string, qid: string) => void
 
   updateRole: (id: string, patch: Partial<Role>) => void
@@ -181,6 +190,13 @@ interface State {
 /** Our bank account for a currency (the first one that matches, else the first account). */
 export const defaultBankId = (banks: BankAccount[] | undefined, currency: Schedule['currency'] = 'IDR') =>
   (banks?.find((b) => b.currency === currency) ?? banks?.[0])?.id ?? ''
+
+/** v11: company role catalog, backfilled from the titles of the positions people already have. */
+function migrateV11(s: Record<string, unknown>) {
+  const existing = Array.isArray(s.jobRoles) ? (s.jobRoles as JobRole[]) : []
+  const positions = Array.isArray(s.positions) ? (s.positions as Position[]) : []
+  return { ...s, jobRoles: [...existing, ...rolesFromPositions(positions, existing, () => mkId('jr-'))] }
+}
 
 /** v9: five project phases became three, and the single bank account became a list. */
 /** v10: attendance permissions for the built-in Admin and HR roles; no other role gets them silently. */
@@ -221,6 +237,7 @@ export function clearDemoOnce() {
 const seed = () => ({
   projects: demo(PROJECTS, []),
   positions: demo(POSITIONS, []),
+  jobRoles: demo(rolesFromPositions(POSITIONS, [], () => 'jr-' + nanoid(6), '2026-09-01T00:00:00.000Z'), [] as JobRole[]),
   candidates: demo(CANDIDATES, []),
   talents: demo(TALENTS, []),
   tasks: demo(TASKS, []),
@@ -870,6 +887,29 @@ export const useStore = create<State>()(
         if (API_ON) pushPosition.questions(pid, get().positions.find((p) => p.id === pid)?.questions ?? [], applyServerPosition)
       },
 
+      addJobRole: (r) => {
+        const title = r.title.trim().replace(/\s+/g, ' ')
+        const dup = findRole(get().jobRoles, title)
+        if (dup || !title) return dup?.id ?? ''
+        const s0 = get()
+        const role: JobRole = {
+          id: mkId('jr-'), department: '', level: '', description: '', createdAt: new Date().toISOString(),
+          createdBy: s0.users.find((u) => u.id === s0.currentUserId)?.name ?? '', ...r, title,
+        }
+        set((s) => ({ jobRoles: [...s.jobRoles, role] }))
+        if (API_ON) pushJobRole.create(role)
+        return role.id
+      },
+      updateJobRole: (id, patch) => {
+        const p = typeof patch.title === 'string' ? { ...patch, title: patch.title.trim().replace(/\s+/g, ' ') } : patch
+        set((s) => ({ jobRoles: s.jobRoles.map((r) => (r.id === id ? { ...r, ...p } : r)) }))
+        if (API_ON) pushJobRole.update(id, p)
+      },
+      deleteJobRole: (id) => {
+        set((s) => ({ jobRoles: s.jobRoles.filter((r) => r.id !== id) }))
+        if (API_ON) pushJobRole.remove(id)
+      },
+
       updateRole: (id, patch) => set((s) => ({ roles: s.roles.map((r) => (r.id === id ? { ...r, ...patch } : r)) })),
       togglePermission: (roleId, p) =>
         set((s) => ({
@@ -907,7 +947,11 @@ export const useStore = create<State>()(
       reset: () => set((s) => ({ ...seed(), currentUserId: s.currentUserId, users: [...USERS, ...s.users.filter((u) => !USERS.some((d) => d.id === u.id))] })),
     }),
     // Bump `version` and extend `migrate` when the shape changes; do not rename the key (that orphans people's data).
-    { name: 'hiring-pipeline-v8', storage: appStorage, version: 10, migrate: (persisted, version) => migrateV10((version < 9 ? migrateV9(persisted) : persisted) as Record<string, unknown>) as unknown as State },
+    { name: 'hiring-pipeline-v8', storage: appStorage, version: 11, migrate: (persisted, version) => {
+      const v9 = (version < 9 ? migrateV9(persisted) : persisted) as Record<string, unknown>
+      const v10 = version < 10 ? migrateV10(v9) : v9
+      return migrateV11(v10) as unknown as State
+    } },
   ),
 )
 

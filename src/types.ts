@@ -105,6 +105,20 @@ export interface Position {
   formLinks?: FormLink[] // external forms HR uses to collect candidate data
 }
 
+/**
+ * Company-wide role catalog entry (master data under Company data). Positions are per project and pick a title from here,
+ * but keep their own copy of the title text, so deleting a catalog role never breaks a position.
+ */
+export interface JobRole {
+  id: string
+  title: string
+  department: string
+  level: string
+  description: string
+  createdAt: string // ISO
+  createdBy: string
+}
+
 export interface TestFile {
   id: string
   name: string

@@ -1,7 +1,7 @@
 // Projects + HR (positions, talents, candidates) over the API: shape mappers, the write queue and the push functions.
 // The store updates itself first (instant screen); these functions save the same change on the server.
 // Ids are UUIDs made in the browser (the server keeps them), so nothing has to be renamed afterwards.
-import type { Candidate, Position, Project, StatusDef, Talent, TestQuestion } from '@/types'
+import type { Candidate, JobRole, Position, Project, StatusDef, Talent, TestQuestion } from '@/types'
 import { del, get, patch, post, put } from './client'
 import { reportSyncError } from './status'
 
@@ -22,6 +22,10 @@ export const toPosition = (p: Rec): Position => ({
   salaryMin: (p.salaryMin ?? null) as number | null, salaryMax: (p.salaryMax ?? null) as number | null,
   description: p.description as string, requirements: p.requirements as string,
   questions: p.questions as TestQuestion[], testFiles: p.testFiles as Position['testFiles'], formLinks: p.formLinks as Position['formLinks'],
+})
+export const toJobRole = (r: Rec): JobRole => ({
+  id: r.id as string, title: r.title as string, department: (r.department as string) ?? '', level: (r.level as string) ?? '',
+  description: (r.description as string) ?? '', createdAt: String(r.createdAt ?? ''), createdBy: (r.createdBy as string) ?? '',
 })
 export const toTalent = (t: Rec): Talent => ({
   id: t.id as string, name: t.name as string, email: t.email as string, phone: t.phone as string, source: t.source as string,
@@ -114,6 +118,8 @@ export const fetchProjects = async () => (await listAll<Rec>('/projects', 200)).
 export const fetchPositions = async (projectId: string) => (await listAll<Rec>(`/projects/${projectId}/positions`, 200)).map(toPosition)
 export const fetchCandidates = async (projectId: string) => (await listAll<Rec>(`/projects/${projectId}/candidates`, 500, { archived: 'all' })).map(toCandidate)
 export const fetchTalents = async () => (await listAll<Rec>('/talents', 200)).map(toTalent)
+/** Company role catalog (master data). */
+export const fetchJobRoles = async () => (await listAll<Rec>('/job-roles', 200)).map(toJobRole)
 export const fetchStatuses = async () => (await get<{ statuses: StatusDef[] }>('/settings/project-statuses')).statuses
 
 // ---------- writing ----------
@@ -142,6 +148,13 @@ export const pushPosition = {
   remove: (id: string) => enqueue(id, () => del(`/positions/${id}`)),
   /** Replaces the whole question list; the server assigns new question ids, which `apply` writes back. */
   questions: (id: string, qs: TestQuestion[], apply: (p: Position) => void) => enqueue(id, async () => apply(toPosition(await put<Rec>(`/positions/${id}/questions`, questionsBody(qs))))),
+}
+
+const JOB_ROLE_FIELDS = ['title', 'department', 'level', 'description'] as const
+export const pushJobRole = {
+  create: (r: JobRole) => enqueue(r.id, () => post('/job-roles', { id: r.id, ...pick(r as unknown as Rec, JOB_ROLE_FIELDS), createdBy: r.createdBy })),
+  update: (id: string, r: Partial<JobRole>) => debounced(id, 'job_role', pick(r as Rec, JOB_ROLE_FIELDS), (b) => patch(`/job-roles/${id}`, b)),
+  remove: (id: string) => enqueue(id, () => del(`/job-roles/${id}`)),
 }
 
 const TALENT_FIELDS = ['name', 'email', 'phone', 'source', 'skills', 'portfolio', 'salaryMin', 'salaryMax', 'arrangement', 'notes', 'cvUrl', 'cvFileId', 'cvFileName'] as const

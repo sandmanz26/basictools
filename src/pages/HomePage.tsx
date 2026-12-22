@@ -44,10 +44,10 @@ export default function HomePage() {
         <section className="space-y-2">
           <div className="flex items-end justify-between">
             <h2 className="text-sm font-semibold">Project workspaces</h2>
-            {canOpen(can, '/projects') && <Link to="/projects" className="text-xs text-muted-foreground hover:text-foreground">All projects →</Link>}
+            {canOpen(can, '/projects') && <Link to="/projects" className="text-xs text-muted-foreground hover:text-foreground">Portfolio →</Link>}
           </div>
           {active.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">No active projects yet.{can('projects.manage') && <> <Link className="underline" to="/projects/manage">Create one</Link>.</>}</div>
+            <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">No active projects yet.{can('projects.manage') && <> <Link className="underline" to="/company/projects">Create one</Link>.</>}</div>
           ) : (
             <div className="overflow-hidden rounded-lg border">
               {active.map((p, i) => {

@@ -2,10 +2,15 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
+import { execSync } from 'node:child_process'
 import { defineConfig } from 'vite'
+
+// Version code shown in the app (avatar menu): short git commit + build time. On Vercel the commit comes from VERCEL_GIT_COMMIT_SHA.
+const commit = (process.env.VERCEL_GIT_COMMIT_SHA || (() => { try { return execSync('git rev-parse HEAD').toString().trim() } catch { return 'dev' } })()).slice(0, 7)
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  define: { __APP_COMMIT__: JSON.stringify(commit), __APP_BUILT_AT__: JSON.stringify(new Date().toISOString()) },
   build: {
     rollupOptions: {
       output: {

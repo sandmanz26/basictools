@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { nanoid } from 'nanoid'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,8 @@ import { deleteFile } from '@/lib/files'
 import { cn } from '@/lib/utils'
 import { useCan, useStore } from '@/store'
 import { ARRANGEMENTS, LEVELS } from '@/lib/constants'
+import { findRole, PLACEHOLDER_TITLE, roleKey } from '@/lib/jobRoles'
+import { toast } from '@/lib/toast'
 import type { Position, TestQuestion } from '@/types'
 
 const statusTone = { open: 'bg-emerald-100 text-emerald-700', draft: 'bg-muted text-muted-foreground', closed: 'bg-red-100 text-red-700' }
@@ -63,7 +65,8 @@ export default function PositionsPage() {
 
 /** Edits a copy of the position; the store only changes when "Save changes" is pressed. */
 function PositionEditor({ pos, onDirty, onDeleted }: { pos: Position; onDirty: (d: boolean) => void; onDeleted: () => void }) {
-  const { updatePosition, deletePosition } = useStore()
+  const { updatePosition, deletePosition, jobRoles, addJobRole } = useStore()
+  const listId = useId()
   const can = useCan()
   const canJd = can('positions.edit')
   const canTest = can('tests.edit')
@@ -72,11 +75,27 @@ function PositionEditor({ pos, onDirty, onDeleted }: { pos: Position; onDirty: (
   useEffect(() => { onDirty(d.dirty) }, [d.dirty, onDirty])
   // A saved change for a field we can't edit must not be overwritten by our stale copy.
   const setQ = (questions: TestQuestion[]) => d.set({ questions })
+  // Title comes from the company role catalog (or is typed); a catalog pick fills empty department/level.
+  const known = findRole(jobRoles, p.title)
+  const setTitle = (title: string) => {
+    const r = findRole(jobRoles, title)
+    d.set({ title, ...(r && !p.department ? { department: r.department } : {}), ...(r?.level && LEVELS.includes(r.level) && p.level === 'Mid' ? { level: r.level } : {}) })
+  }
+  const newTitle = p.title.trim() && !known && roleKey(p.title) !== roleKey(PLACEHOLDER_TITLE) ? p.title.trim() : ''
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div className="flex items-start gap-3">
-        <Input disabled={!canJd} value={p.title} onChange={(e) => d.set({ title: e.target.value })} className="h-10 border-0 px-0 text-xl font-semibold shadow-none focus-visible:ring-0" />
+        <div className="min-w-0 flex-1">
+          <Input disabled={!canJd} list={listId} aria-label="Position title" placeholder="Pick from the role catalog or type a title" value={p.title} onFocus={(e) => { if (p.title === PLACEHOLDER_TITLE) e.currentTarget.select() }} onChange={(e) => setTitle(e.target.value)} className="h-10 border-0 px-0 text-xl font-semibold shadow-none focus-visible:ring-0" />
+          <datalist id={listId}>{jobRoles.map((r) => <option key={r.id} value={r.title}>{r.department}</option>)}</datalist>
+          {canJd && newTitle && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              “{newTitle}” is not in the company role catalog.
+              <Button size="xs" variant="outline" onClick={() => { addJobRole({ title: newTitle, department: p.department, level: p.level }); toast(`“${newTitle}” added to the role catalog`) }}><Plus /> Add to catalog</Button>
+            </div>
+          )}
+        </div>
         {canJd && <Button variant="ghost" size="icon" onClick={() => { if (confirm('Delete this position?')) { (pos.testFiles ?? []).forEach((f) => void deleteFile(f.id).catch(() => {})); deletePosition(pos.id); onDeleted() } }}><Trash2 className="text-destructive" /></Button>}
       </div>
       {!canJd && !canTest && <div className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">Your role has read-only access here.</div>}

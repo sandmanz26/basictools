@@ -96,6 +96,7 @@ Open `http://localhost:3000/docs` for the API docs and `/readyz` to confirm the 
 | Script | What it adds | Run |
 | --- | --- | --- |
 | `05_round3_incremental.sql` | `email_attachments` table, website + logo on the invoice template, `schedules.bank_id`, unique Outlook id per project meeting, sent-history index, RLS on every table | Once (safe to repeat), no password inside |
+| `12_job_roles_incremental.sql` | `job_roles` table (company role catalog, migration 0008), RLS + grant to `hireflow_api`, backfilled from existing position titles | Once (safe to repeat), no password inside; after 08-10 |
 
 After a schema change: add a Drizzle migration (`npm run db:generate` in `server/`), run `bash supabase/build-schema.sh` for a fresh `00_schema.sql`, and write a matching incremental script like `05`.
 

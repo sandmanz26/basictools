@@ -715,3 +715,24 @@ ALTER TABLE "talents" ADD CONSTRAINT "talents_cv_file_id_cv_files_id_fk" FOREIGN
 -- ===== 0007_salutation_and_hr_guards.sql =====
 ALTER TABLE "leads" ADD COLUMN "salutation" varchar(10) DEFAULT '' NOT NULL;
 CREATE UNIQUE INDEX "candidates_project_talent_uq" ON "candidates" USING btree ("project_id","talent_id") WHERE "candidates"."talent_id" is not null;
+-- ===== 0008_job_roles.sql =====
+CREATE TABLE "job_roles" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"title" varchar(200) NOT NULL,
+	"department" varchar(120) DEFAULT '' NOT NULL,
+	"level" varchar(60) DEFAULT '' NOT NULL,
+	"description" text DEFAULT '' NOT NULL,
+	"created_by" varchar(200) DEFAULT '' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE UNIQUE INDEX "job_roles_title_uq" ON "job_roles" USING btree (lower("title"));
+-- Seed the catalog from the position titles that already exist (one row per title, case-insensitive).
+INSERT INTO "job_roles" ("title", "department", "level")
+SELECT DISTINCT ON (lower(trim("title"))) trim("title"), "department", "level"
+FROM "positions"
+WHERE trim("title") <> '' AND lower(trim("title")) <> 'new position'
+ORDER BY lower(trim("title")), "created_at"
+ON CONFLICT DO NOTHING;
+

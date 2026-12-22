@@ -195,6 +195,25 @@ export const positions = pgTable(
   (t) => [index('positions_project_idx').on(t.projectId)],
 )
 
+/**
+ * Company-wide role catalog (master data). Positions are per project and keep their own title text,
+ * so deleting a catalog role never touches a position.
+ */
+export const jobRoles = pgTable(
+  'job_roles',
+  {
+    id: id(),
+    title: varchar('title', { length: 200 }).notNull(),
+    department: varchar('department', { length: 120 }).notNull().default(''),
+    level: varchar('level', { length: 60 }).notNull().default(''),
+    description: text('description').notNull().default(''),
+    /** Display name of whoever added it (free text, like the web app shows it). */
+    createdBy: varchar('created_by', { length: 200 }).notNull().default(''),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex('job_roles_title_uq').on(sql`lower(${t.title})`)],
+)
+
 export const testQuestions = pgTable(
   'test_questions',
   {

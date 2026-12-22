@@ -2,7 +2,7 @@ import { Toaster } from '@/components/feedback/Toaster'
 import { API_ON } from '@/api/client'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  BriefcaseBusiness, ChevronRight, CalendarRange, ClipboardList, FolderCog, FolderKanban, Gauge, Info, LayoutGrid, Link2, LogOut,
+  BriefcaseBusiness, Building2, ChartColumn, ClipboardCheck, ChevronRight, CalendarRange, ClipboardList, FolderCog, FolderKanban, Gauge, Info, LayoutGrid, Link2, LogOut,
   BellRing, CalendarCheck, Clock, CalendarClock, House, ChartGantt, Crown, FlaskConical, Lock, TriangleAlert, Mail, Megaphone, Receipt, Send, Settings, ShieldAlert, SlidersHorizontal, SquareKanban, UserSearch, Users, UsersRound, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -18,6 +18,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { Permission, PmFeature } from '@/types'
 import { BrandLogo, BRAND_NAME } from '@/components/brand/BrandLogo'
+import { VersionInfo } from '@/components/layout/VersionInfo'
+import { ClockWidget } from '@/components/layout/ClockWidget'
 
 interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; feature?: PmFeature | 'any' }
 interface Module {
@@ -37,17 +39,19 @@ interface Module {
 export const MODULES: Module[] = [
   {
     id: 'home', icon: House, title: 'Home', base: '/home', perm: null, needsProject: false,
-    match: ['/projects', '/talent', '/attendance', '/settings'],
+    match: ['/projects', '/company', '/talent', '/attendance', '/settings'],
     scope: 'Company-wide · not tied to one project',
     sections: [
       { label: 'Overview', items: [
         { to: '/home', label: 'Dashboard', icon: LayoutGrid, end: true },
-        { to: '/projects', label: 'All projects', icon: Crown, end: true },
+        { to: '/projects', label: 'Portfolio', icon: Crown, end: true },
+        { to: '/attendance', label: 'Attendance', icon: Clock },
       ] },
       { label: 'Company data', items: [
+        { to: '/company/projects', label: 'Projects', icon: FolderCog },
+        { to: '/company/clients', label: 'Clients', icon: Building2 },
+        { to: '/company/roles', label: 'Roles & positions', icon: BriefcaseBusiness },
         { to: '/talent', label: 'Talent Pool', icon: Users },
-        { to: '/attendance', label: 'Attendance', icon: Clock },
-        { to: '/projects/manage', label: 'Projects & clients', icon: FolderCog },
       ] },
       { label: 'Admin', items: [{ to: '/settings', label: 'Users, roles & settings', icon: Settings }] },
     ],
@@ -57,7 +61,7 @@ export const MODULES: Module[] = [
     sections: [
       { label: 'Recruitment', items: [
         { to: '/hr', label: 'Pipeline', icon: FolderKanban, end: true },
-        { to: '/hr/positions', label: 'Positions & Tests', icon: BriefcaseBusiness },
+        { to: '/hr/positions', label: 'Openings & tests', icon: ClipboardCheck },
       ] },
       { label: 'Management', items: [
         { to: '/hr/sharing', label: 'Share links', icon: Link2 },
@@ -68,8 +72,9 @@ export const MODULES: Module[] = [
   {
     id: 'pm', icon: SquareKanban, title: 'Delivery (PM)', base: '/pm', perm: 'module.pm', needsProject: true,
     sections: [
-      { label: 'Overview', items: [
-        { to: '/pm', label: 'All projects', icon: LayoutGrid, end: true },
+      { label: 'Across projects', items: [
+        { to: '/pm', label: 'Delivery overview', icon: LayoutGrid, end: true },
+        { to: '/pm/finance', label: 'Financial dashboard', icon: ChartColumn },
         { to: '/pm/billing', label: 'Billing & reminders', icon: BellRing },
       ] },
       { label: 'Selected project', items: [
@@ -77,7 +82,7 @@ export const MODULES: Module[] = [
         { to: '/pm/progress', label: 'Progress timeline', icon: ChartGantt },
         { to: '/pm/meetings', label: 'Meetings', icon: CalendarClock },
         { to: '/pm/invoices', label: 'Invoices', icon: Receipt },
-        { to: '/pm/dashboard', label: 'Dashboard', icon: Gauge, feature: 'any' },
+        { to: '/pm/dashboard', label: 'Project dashboard', icon: Gauge, feature: 'any' },
         { to: '/pm/updates', label: 'Status updates', icon: Megaphone, feature: 'updates' },
         { to: '/pm/board', label: 'Work board', icon: ClipboardList, feature: 'board' },
         { to: '/pm/timeline', label: 'Timeline', icon: CalendarRange, feature: 'timeline' },
@@ -185,6 +190,8 @@ export function AppShell() {
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => nav('/settings?tab=account')}><Settings /> Account & password</DropdownMenuItem>
               <DropdownMenuItem onClick={() => { logout(); nav('/login', { replace: true }) }}><LogOut /> Sign out</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <VersionInfo />
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -227,7 +234,8 @@ export function AppShell() {
               </div>
             ))}
           </nav>
-          {!API_ON && <div className="border-t px-4 py-3 text-xs text-muted-foreground">Demo mode · data stays in this browser</div>}
+          <ClockWidget />
+          {!API_ON && <div className="border-t px-4 py-2 text-xs text-muted-foreground">Demo mode · data stays in this browser</div>}
         </aside>
       )}
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">

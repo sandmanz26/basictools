@@ -20,6 +20,8 @@ import { INVOICE_STATUS, balanceDue, billedTotals, effectiveStatus, invoiceEmail
 import { curOf, currencyOptions, decimalsOf, fmtMoney, fmtTotals } from '@/lib/money'
 import { defaultBankId } from '@/store'
 import { FilesCard } from '@/components/FilesCard'
+import { CalendarReminderButton } from '@/components/pm/CalendarReminderButton'
+import { reminderFromInvoice } from '@/lib/calendarReminder'
 import { InvoiceSteps, InvoicesGantt } from '@/components/pm/InvoiceTimeline'
 import { bankFor } from '@/lib/invoicePdf'
 import { fmtDate } from '@/lib/constants'
@@ -170,7 +172,7 @@ export default function PmInvoices() {
           <div className="overflow-x-auto rounded-xl border bg-card">
             <table className="w-full min-w-[44rem] text-sm">
               <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
-                <tr><th className="px-3 py-2">Invoice</th><th className="px-3 py-2">Client</th><th className="px-3 py-2">Issued</th><th className="px-3 py-2">Due</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Status</th><th className="w-16" /></tr>
+                <tr><th className="px-3 py-2">Invoice</th><th className="px-3 py-2">Client</th><th className="px-3 py-2">Issued</th><th className="px-3 py-2">Due</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Status</th><th className="w-20" /></tr>
               </thead>
               <tbody>
                 {list.map((i) => (
@@ -183,6 +185,7 @@ export default function PmInvoices() {
                     <td className="px-3 py-2.5"><StatusBadge inv={i} />{isPartlyPaid(i) && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">partial</span>}</td>
                     <td className="whitespace-nowrap px-1" onClick={(e) => e.stopPropagation()}>
                       <Button variant="ghost" size="icon-xs" title="Download PDF" disabled={pdfBusy === i.id} onClick={() => void download(i)}>{pdfBusy === i.id ? <Loader2 className="animate-spin" /> : <Download />}</Button>
+                      {i.status !== 'paid' && i.dueDate && <CalendarReminderButton label="" size="icon-xs" variant="ghost" reminder={reminderFromInvoice(i, project.name, 1, window.location.origin)} />}
                       {canInvoice && i.status === 'sent' && <Button variant="ghost" size="icon-xs" title="Mark as paid" onClick={() => upd(i.id, { status: 'paid' })}><BadgeCheck /></Button>}
                     </td>
                   </tr>
@@ -306,6 +309,7 @@ export default function PmInvoices() {
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" disabled={pdfBusy === open.id} onClick={() => void download(open)}>{pdfBusy === open.id ? <Loader2 className="animate-spin" /> : <FileDown />} Download PDF</Button>
+                  {open.status !== 'paid' && open.dueDate && <CalendarReminderButton label="Due-date reminder" size="default" reminder={reminderFromInvoice(open, project.name, 1, window.location.origin)} />}
                   {canInvoice && effectiveStatus(open) === 'overdue' && (
                     <Button variant="outline" disabled={!!blocked || sending || !open.clientEmail.includes('@')} onClick={() => void remind(open)}><BellRing /> {reminded === open.id ? 'Reminder sent' : 'Send payment reminder'}</Button>
                   )}

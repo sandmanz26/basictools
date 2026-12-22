@@ -17,7 +17,7 @@ export function NoProject() {
             {canCreate ? 'Create your first project. Hiring and project management pages open once a project exists.' : 'Ask an admin to create a project. These pages open once one exists.'}
           </p>
         </div>
-        {canCreate && <Button render={<Link to="/projects/manage" />}>Create a project</Button>}
+        {canCreate && <Button render={<Link to="/company/projects" />}>Create a project</Button>}
       </div>
     </div>
   )

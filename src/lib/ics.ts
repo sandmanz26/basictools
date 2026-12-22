@@ -2,8 +2,32 @@ import { fmtMoney } from '@/lib/money'
 import type { Project, Schedule } from '@/types'
 import { repeatLabel } from '@/lib/billing'
 
-const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
-const compact = (d: string) => d.replace(/-/g, '')
+/** RFC 5545 TEXT escaping: backslash, semicolon, comma and line breaks. */
+export const icsEscape = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
+const esc = icsEscape
+/** yyyy-mm-dd → yyyymmdd */
+export const icsDate = (d: string) => d.replace(/-/g, '')
+const compact = icsDate
+/** DTSTAMP value (UTC, no milliseconds). */
+export const icsStamp = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
+
+/** Fold content lines longer than 75 octets (RFC 5545 §3.1); continuation lines start with a space. */
+export function icsFold(line: string): string {
+  const bytes = new TextEncoder().encode(line)
+  if (bytes.length <= 75) return line
+  const out: string[] = []
+  let cur = ''
+  let size = 0
+  for (const ch of line) {
+    const n = new TextEncoder().encode(ch).length
+    if (size + n > (out.length ? 74 : 75)) { out.push(cur); cur = ''; size = 0 }
+    cur += ch
+    size += n
+  }
+  out.push(cur)
+  return out.join('\r\n ')
+}
+
 const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 
 /** First calendar date on/after `start` that matches the schedule (RFC 5545 needs DTSTART to be an actual occurrence). */
@@ -28,7 +52,7 @@ function rrule(s: Schedule): string {
  * (on the day and N days before), so reminders reach Google / Outlook / Apple Calendar even when this app is closed.
  */
 export function schedulesToIcs(list: Schedule[], projects: Project[], firstOccurrence: (s: Schedule) => string): string {
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
+  const stamp = icsStamp()
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ainz Internal Tool//Billing reminders//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Billing reminders']
   for (const s of list.filter((x) => x.active)) {
     const start = firstDate(s, firstOccurrence(s))
@@ -48,11 +72,11 @@ export function schedulesToIcs(list: Schedule[], projects: Project[], firstOccur
       ...(rrule(s) ? [`RRULE:${rrule(s)}`] : []), `SUMMARY:${esc(summary)}`, `DESCRIPTION:${esc(desc)}`,
       'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(summary)}`, 'TRIGGER:PT9H', 'END:VALARM', // 09:00 on the day
     )
-    if (s.leadDays > 0) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(`In ${s.leadDays} days – ${summary}`)}`, `TRIGGER:-P${s.leadDays}DT15H`, 'END:VALARM') // 09:00, N days before
+    if (s.leadDays > 0) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(`In ${s.leadDays} days – ${summary}`)}`, `TRIGGER:-P${s.leadDays - 1}DT15H`, 'END:VALARM') // 09:00, N days before (midnight minus N-1 days and 15 hours)
     lines.push('END:VEVENT')
   }
   lines.push('END:VCALENDAR')
-  return lines.join('\r\n')
+  return lines.map(icsFold).join('\r\n')
 }
 
 export function downloadIcs(filename: string, content: string) {

@@ -1,9 +1,9 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { broadcastRecipients, budgetItems, emailTemplates, leadColumns, leads, members, milestones, projects, risks, statusUpdates, tasks } from '../../db/schema.js'
+import { broadcastRecipients, budgetItems, emailTemplates, jobRoles, leadColumns, leads, members, milestones, projects, risks, statusUpdates, tasks } from '../../db/schema.js'
 import { audit } from '../../lib/audit.js'
-import { badRequest } from '../../lib/errors.js'
+import { badRequest, conflict } from '../../lib/errors.js'
 import { getMktStages, getStatuses, setMktStages } from '../../lib/settings.js'
 import { dateStr, emailOrEmpty, idr, isoTs, stagesSchema } from '../../lib/schemas.js'
 import { guard } from '../../plugins/authz.js'
@@ -101,6 +101,17 @@ const columnIn = z.object({
   sort: z.number().int().min(0).default(0),
 })
 
+// ---------- Company data: role catalog ----------
+const jobRoleIn = z.object({
+  title: z.string().trim().min(1).max(200),
+  department: z.string().trim().max(120).default(''),
+  level: z.string().trim().max(60).default(''),
+  description: z.string().max(10_000).default(''),
+  createdBy: z.string().trim().max(200).default(''),
+})
+// The web app makes the id in the browser (like positions); it is optional on create only.
+const jobRoleCreate = jobRoleIn.extend({ id: z.uuid().optional() })
+
 const projectStages = async ({ db, projectId }: ValidateContext, pick: 'pmStages' | 'stages' = 'pmStages') => {
   if (!projectId) return []
   const [p] = await db.select({ s: projects[pick] }).from(projects).where(eq(projects.id, projectId)).limit(1)
@@ -147,6 +158,17 @@ export const crudRoutes: FastifyPluginAsyncZod = async (app) => {
     read: pmRead, write: pmWrite, orderBy: statusUpdates.date,
     validate: async ({ data }) => {
       if (typeof data.health === 'string' && !(await getStatuses(db)).some((s) => s.id === data.health)) throw badRequest('That project status does not exist.')
+    },
+  })
+
+  // Global role catalog: anyone in HR or PM can read it, whoever may edit positions (Admin, HR, PM) can change it.
+  registerCrud(app, {
+    entity: 'job_role', path: 'job-roles', tag: 'company: roles', table: jobRoles, create: jobRoleCreate, out: z.object({ ...meta, ...jobRoleIn.shape }),
+    read: ['module.hr', 'module.pm', 'positions.edit'], write: ['positions.edit'], filters: { department: jobRoles.department }, search: [jobRoles.title, jobRoles.department], orderBy: jobRoles.createdAt,
+    validate: async ({ data, existing }) => {
+      if (typeof data.title !== 'string') return
+      const [dup] = await db.select({ id: jobRoles.id }).from(jobRoles).where(sql`lower(${jobRoles.title}) = lower(${data.title.trim()})`).limit(1)
+      if (dup && dup.id !== existing?.id) throw conflict('A role with this title is already in the catalog.', 'ROLE_EXISTS')
     },
   })
 

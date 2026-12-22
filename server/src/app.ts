@@ -71,7 +71,7 @@ export async function buildApp(ctx: AppContext, opts: BuildOptions = {}): Promis
 
   // Also under /api so the same checks work behind the Vercel rewrite (/api/readyz).
   for (const base of ['', '/api']) {
-    app.get(`${base}/healthz`, { schema: { hide: true } }, async () => ({ status: 'ok' }))
+    app.get(`${base}/healthz`, { schema: { hide: true } }, async () => ({ status: 'ok', commit: (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 7) || 'dev' }))
     app.get(`${base}/readyz`, { schema: { hide: true } }, async (req, reply) => {
       try {
         await ctx.ping()
