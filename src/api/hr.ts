@@ -73,11 +73,12 @@ export const pushProject = {
 const POSITION_FIELDS = ['title', 'department', 'level', 'headcount', 'status', 'arrangement', 'salaryMin', 'salaryMax', 'description', 'requirements', 'testFiles', 'formLinks'] as const
 const positionBody = (p: Position) => ({ id: p.id, ...pick(p as unknown as Rec, POSITION_FIELDS) })
 const questionsBody = (qs: TestQuestion[]) => ({ questions: qs.map((q) => ({ text: q.text, type: q.type, weight: q.weight, answerKey: q.answerKey })) })
+async function createPosition(p: Position) {
+  await post(`/projects/${p.projectId}/positions`, positionBody(p))
+  if (p.questions.length) await put(`/positions/${p.id}/questions`, questionsBody(p.questions))
+}
 export const pushPosition = {
-  create: (p: Position) => enqueue(p.id, async () => {
-    await post(`/projects/${p.projectId}/positions`, positionBody(p))
-    if (p.questions.length) await put(`/positions/${p.id}/questions`, questionsBody(p.questions))
-  }),
+  create: (p: Position) => enqueue(p.id, () => createPosition(p)),
   update: (id: string, p: Partial<Position>) => debounced(id, 'position', pick(p as Rec, POSITION_FIELDS), (b) => patch(`/positions/${id}`, b)),
   remove: (id: string) => enqueue(id, () => del(`/positions/${id}`)),
   /** Replaces the whole question list; the server assigns new question ids, which `apply` writes back. */
@@ -127,7 +128,8 @@ export const pushCandidate = {
 /** Bulk import: create new positions, then talents, then candidates (a few at a time), then let the caller refetch. */
 export async function pushImport(job: { positions: Position[]; talents: { create: Talent[]; update: Talent[] }; candidates: { create: Candidate[]; update: Candidate[]; before: Map<string, Candidate> } }, done: () => void) {
   await enqueue('import', async () => {
-    for (const p of job.positions) await pushPosition.create(p)
+    // Not pushPosition.create: that joins the queue behind this very job, and both would wait forever.
+    for (const p of job.positions) await createPosition(p)
     await pool(job.talents.create, 6, (t) => post('/talents', { id: t.id, ...pick(t as unknown as Rec, TALENT_FIELDS), portfolio: t.portfolio ?? '' }))
     await pool(job.talents.update, 6, (t) => patch(`/talents/${t.id}`, pick(t as unknown as Rec, TALENT_FIELDS)))
     await pool(job.candidates.create, 6, (c) => post(`/projects/${c.projectId}/candidates`, candidateCreateBody(c)))

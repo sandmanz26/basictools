@@ -13,7 +13,7 @@ import { attendanceApi, type Report, type TodayPerson } from '@/api/attendance'
 import { ApiError } from '@/api/client'
 import { DEFAULT_RULES, buildReport, fmtClock, fmtMinutes, localDate, localToIso, sessionMinutes, type DayRow, type Rules } from '@/lib/attendance'
 import { downloadCsv } from '@/lib/csv'
-import { useCan } from '@/store'
+import { useCan, useCurrentUser } from '@/store'
 import type { AttendanceRecord } from '@/types'
 import { ATTENDANCE_CHANGED, notifyAttendanceChanged } from '@/components/layout/ClockWidget'
 
@@ -30,6 +30,11 @@ function useNow(ms = 1000) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => { const t = setInterval(() => setNow(new Date()), ms); return () => clearInterval(t) }, [ms])
   return now
+}
+
+/** Load again after a clock in/out anywhere on the screen (sidebar or this page). */
+function useAttendanceChanged(load: () => Promise<void>) {
+  useEffect(() => { const f = () => void load(); window.addEventListener(ATTENDANCE_CHANGED, f); return () => window.removeEventListener(ATTENDANCE_CHANGED, f) }, [load])
 }
 
 export default function AttendancePage() {
@@ -65,6 +70,7 @@ export default function AttendancePage() {
 
 // ---------------- my clock ----------------
 function MyAttendance({ rules }: { rules: Rules }) {
+  const { user } = useCurrentUser()
   const now = useNow()
   const today = localDate(now.toISOString(), rules.timeZone)
   const from = addDays(today, -30)
@@ -78,7 +84,7 @@ function MyAttendance({ rules }: { rules: Rules }) {
     try { setData(await attendanceApi.me(from, today)); setError('') } catch (e) { setError(errText(e)) }
   }, [from, today])
   useEffect(() => { void load() }, [load])
-  useEffect(() => { const f = () => void load(); window.addEventListener(ATTENDANCE_CHANGED, f); return () => window.removeEventListener(ATTENDANCE_CHANGED, f) }, [load])
+  useAttendanceChanged(load)
 
   const act = async (kind: 'in' | 'out') => {
     setBusy(true); setError(''); setDone('')
@@ -130,6 +136,8 @@ function MyAttendance({ rules }: { rules: Rules }) {
         {error && <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{error}</div>}
       </Card>
 
+      <p className="text-xs text-muted-foreground">This is the attendance of <b className="font-medium text-foreground">{user.name}</b> ({user.email}). Each account has its own clock.</p>
+
       <Card title="Last 30 days">
         {rows.length === 0 ? <div className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">No attendance yet.</div> : (
           <div className="overflow-x-auto">
@@ -177,6 +185,7 @@ function TeamToday({ rules }: { rules: Rules }) {
   const [filter, setFilter] = useState<'all' | 'in' | 'out' | 'not_in'>('all')
   const load = useCallback(async () => { try { setData(await attendanceApi.today()); setError('') } catch (e) { setError(errText(e)) } }, [])
   useEffect(() => { void load(); const t = setInterval(() => void load(), 60_000); return () => clearInterval(t) }, [load])
+  useAttendanceChanged(load)
   const count = (s: TodayPerson['state']) => data?.people.filter((p) => p.state === s).length ?? 0
   const list = (data?.people ?? []).filter((p) => filter === 'all' || p.state === filter)
   const tiles: { key: typeof filter; label: string; n: number }[] = [
@@ -232,6 +241,7 @@ function ReportTab({ rules, canManage }: { rules: Rules; canManage: boolean }) {
     setLoading(false)
   }, [from, to, person])
   useEffect(() => { void load() }, [load])
+  useAttendanceChanged(load)
 
   const people = report?.people ?? []
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '—'

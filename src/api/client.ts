@@ -66,12 +66,20 @@ export function refreshSession(): Promise<boolean> {
   return refreshing
 }
 
+/** How long to wait after a 429: what the server says (1 to 60 s), else 10 s; a little spread so waiting requests do not all return at once. */
+export const waitMs = (retryAfter: string | null, spread = Math.random()) => Math.min(60, Math.max(1, Number(retryAfter) || 10)) * 1000 + Math.round(spread * 1000)
+
 export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, opts: Opts = {}): Promise<T> {
   let res: Response
   try { res = await send(method, path, body, opts, accessToken) } catch { throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check your connection and try again.') }
   if (res.status === 401 && opts.auth !== false && !path.startsWith('/auth/')) {
     if (await refreshSession()) res = await send(method, path, body, opts, accessToken)
     if (res.status === 401) { accessToken = null; onUnauthorized() }
+  }
+  // Too many requests in a minute (a big import, or several people behind one office address): wait and go on, do not lose the change.
+  for (let i = 0; res.status === 429 && i < 6 && !path.startsWith('/auth/'); i++) {
+    await new Promise((r) => setTimeout(r, waitMs(res.headers.get('retry-after'))))
+    try { res = await send(method, path, body, opts, accessToken) } catch { throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check your connection and try again.') }
   }
   if (!res.ok) throw await toError(res)
   if (res.status === 204) return undefined as T

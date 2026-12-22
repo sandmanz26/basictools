@@ -22,6 +22,7 @@ export function ClockWidget() {
   const [rules, setRules] = useState<Rules>(DEFAULT_RULES)
   const [current, setCurrent] = useState<AttendanceRecord | null | undefined>(undefined)
   const [workedToday, setWorkedToday] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [now, setNow] = useState(() => new Date())
 
@@ -33,8 +34,9 @@ export function ClockWidget() {
     try {
       const r = await attendanceApi.me(day, day)
       setCurrent(r.current)
+      setFailed(false)
       setWorkedToday(r.records.some((x) => x.workDate === day))
-    } catch { setCurrent(undefined) }
+    } catch { setFailed(true) } // keep the last known state; the widget offers a retry
   }, [rules.timeZone])
 
   useEffect(() => {
@@ -56,7 +58,15 @@ export function ClockWidget() {
     setBusy(false)
   }
 
-  if (current === undefined) return null // still loading, or attendance is unavailable for this account
+  if (failed) {
+    return (
+      <div className="flex items-center gap-2 border-t px-3 py-3 text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1">Attendance could not be loaded.</span>
+        <button type="button" className="font-medium text-foreground hover:underline" onClick={() => void load()}>Try again</button>
+      </div>
+    )
+  }
+  if (current === undefined) return null // still loading
   const nudge = needsClockIn(rules, now, current, workedToday)
 
   return (

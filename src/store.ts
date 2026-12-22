@@ -747,7 +747,7 @@ export const useStore = create<State>()(
             projects: [...s.projects, { ...src, id: nid, name: src.name + ' (copy)', status: 'active', createdAt: today(), stages: src.stages.map((x) => ({ ...x })), pmStages: src.pmStages.map((x) => ({ ...x })), info: { ...src.info, stakeholders: src.info.stakeholders.map((x) => ({ ...x })) } }],
             positions: [
               ...s.positions,
-              ...s.positions.filter((p) => p.projectId === id).map((p) => ({ ...p, id: 'pos-' + nanoid(6), projectId: nid, questions: p.questions.map((q) => ({ ...q, id: nanoid(6) })) })),
+              ...s.positions.filter((p) => p.projectId === id).map((p) => ({ ...p, id: mkId('pos-'), projectId: nid, questions: p.questions.map((q) => ({ ...q, id: nanoid(6) })) })),
             ],
             activeProjectId: nid,
           }
@@ -798,7 +798,7 @@ export const useStore = create<State>()(
 
       addCandidate: (c) => {
         const cand = blankCandidate(get().activeProjectId, '', stagesOf(get(), get().activeProjectId)[0])
-        const talent = newTalent({ name: 'New candidate', source: 'LinkedIn' })
+        const talent = newTalent({ name: c?.name || 'New candidate', email: c?.email ?? '', phone: c?.phone ?? '', source: c?.source || 'LinkedIn' })
         const full: Candidate = { ...cand, name: talent.name, source: talent.source, ...c, talentId: talent.id }
         set((s) => ({ talents: [talent, ...s.talents], candidates: [full, ...s.candidates] }))
         if (API_ON) pushCandidate.create(full)
@@ -941,7 +941,7 @@ export const useStore = create<State>()(
           if (r.positionTitle) {
             let p = positions.find((x) => x.projectId === projectId && x.title.toLowerCase() === r.positionTitle.toLowerCase())
             if (!p && opts.createPositions) {
-              p = { id: 'pos-' + nanoid(6), projectId, title: r.positionTitle, department: '', level: 'Mid', headcount: 1, status: 'open', arrangement: 'Any', salaryMin: null, salaryMax: null, description: '', requirements: '', questions: [] }
+              p = { id: mkId('pos-'), projectId, title: r.positionTitle, department: '', level: 'Mid', headcount: 1, status: 'open', arrangement: 'Any', salaryMin: null, salaryMax: null, description: '', requirements: '', questions: [] }
               positions.push(p)
               sum.newPositions++
             }

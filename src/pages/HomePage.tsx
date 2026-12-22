@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, BellRing, BriefcaseBusiness, Clock, FolderKanban, Megaphone, SquareKanban, Users } from 'lucide-react'
 import { attendanceApi } from '@/api/attendance'
+import { ATTENDANCE_CHANGED } from '@/components/layout/ClockWidget'
 import { DEFAULT_RULES, fmtClock } from '@/lib/attendance'
 import { useBillingAlerts } from '@/lib/alerts'
 import { canOpen } from '@/lib/access'
@@ -17,7 +18,12 @@ export default function HomePage() {
   const { projects, positions, talents, candidates, setProject } = useStore()
   const billing = useBillingAlerts()
   const [clock, setClock] = useState<AttendanceRecord | null | undefined>(undefined)
-  useEffect(() => { void attendanceApi.me(today(), today()).then((r) => setClock(r.current)).catch(() => setClock(undefined)) }, [])
+  useEffect(() => {
+    const load = () => void attendanceApi.me(today(), today()).then((r) => setClock(r.current)).catch(() => setClock(undefined))
+    load()
+    window.addEventListener(ATTENDANCE_CHANGED, load) // clocked in or out from the sidebar
+    return () => window.removeEventListener(ATTENDANCE_CHANGED, load)
+  }, [])
 
   const active = projects.filter((p) => p.status === 'active')
   const openPositions = positions.filter((p) => p.status === 'open' && active.some((a) => a.id === p.projectId))
