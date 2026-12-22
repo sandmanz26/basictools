@@ -1,5 +1,7 @@
 import { useStore } from '@/store'
-import { fetchCandidates, fetchJobRoles, fetchPositions, fetchProjects, fetchStatuses, fetchTalents, flushAll, newId } from './hr'
+import { fetchCandidates, fetchJobRoles, fetchPositions, fetchProjects, fetchStatuses, fetchTalents } from './hr'
+import { flushAll, newId } from './sync'
+import { clearShared, hydrateShared } from './hydrateShared'
 import { rolesFromPositions } from '@/lib/jobRoles'
 import { setResync } from './status'
 import { ApiError } from './client'
@@ -33,4 +35,12 @@ export async function hydrateHr(): Promise<void> {
 /** Forget the cached HR data (sign-out, or before the first load after sign-in). */
 export const clearHr = () => useStore.setState({ projects: [], positions: [], candidates: [], talents: [], jobRoles: [], activeProjectId: '' })
 
-setResync(hydrateHr)
+/** Everything the server keeps: projects and HR, then leads and billing. */
+export async function hydrateAll(): Promise<void> {
+  const r = await Promise.allSettled([hydrateHr(), hydrateShared()])
+  const bad = r.find((x) => x.status === 'rejected')
+  if (bad) throw bad.reason
+}
+export const clearAll = () => { clearHr(); clearShared() }
+
+setResync(hydrateAll)

@@ -1,4 +1,4 @@
-import { nanoid } from 'nanoid'
+import { mkId } from '@/store'
 import type { Currency, Frequency, Project, Schedule } from '@/types'
 import { parseDate } from '@/lib/importExport'
 import { parseValue } from '@/lib/leadsIO'
@@ -64,7 +64,7 @@ export function parseSchedules(rows: string[][], projects: Project[], today: str
     if (g.project && !proj) unmatched.add(g.project)
     const kind = kindOf(g.kind ?? (proj ? 'invoice' : ''))
     out.list.push({
-      id: 'sc-' + nanoid(6), kind, projectId: proj?.id ?? '', party: g.party ?? proj?.info.client ?? '', title: g.title ?? (kind === 'payable' ? 'Bill' : 'Invoice'),
+      id: mkId('sc-'), kind, projectId: proj?.id ?? '', party: g.party ?? proj?.info.client ?? '', title: g.title ?? (kind === 'payable' ? 'Bill' : 'Invoice'),
       amount: g.amount ? parseValue(g.amount) : null, frequency: freqOf(g.frequency ?? ''), day: dayOf(g.day ?? ''),
       ...(/(week|minggu)/.test(clean(g.frequency ?? '')) ? { weekday: weekdayFrom(g.day ?? '') } : {}),
       startDate: parseDate(g.startDate ?? '') || proj?.info.startDate || today, endDate: parseDate(g.endDate ?? '') || proj?.info.endDate || '',

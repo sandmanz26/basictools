@@ -22,6 +22,10 @@ const base = {
 const taxPct = z.number().min(0).max(100)
 
 export const invoiceCreate = z.object({
+  /** Browser-made id (optional). */
+  id: z.uuid().optional(),
+  /** `<scheduleId>:<yyyy-mm-dd>` of an existing schedule, when bringing over an invoice that a schedule made. */
+  scheduleKey: z.string().regex(/^[0-9a-f-]{36}:\d{4}-\d{2}-\d{2}$/i).optional(),
   projectId: z.uuid(),
   /** Leave out to get the next free INV-YYYY-NNN number. */
   number: z.string().trim().min(1).max(40).optional(),
@@ -34,6 +38,8 @@ export const invoiceUpdate = patchOf(z.object({ ...base, taxPct, number: z.strin
 
 export const paymentOut = z.object({ id: z.uuid(), date: dateStr, amount: z.number(), withheld: z.number(), note: z.string() })
 export const paymentCreate = z.object({
+  /** Browser-made id (optional). */
+  id: z.uuid().optional(),
   date: dateStr,
   /** What landed in the bank. */
   amount: moneyIn,
@@ -92,7 +98,11 @@ export const invoiceListOut = z.object({
   meta: pageMeta,
   summary: z.record(z.string(), z.object({ count: z.number(), billed: z.number(), outstanding: z.number(), paid: z.number() })).optional(),
 })
-export const statusBody = z.object({ status: z.enum(['draft', 'sent', 'paid']) })
+export const statusBody = z.object({
+  status: z.enum(['draft', 'sent', 'paid']),
+  /** When it was emailed. null = marked by hand, never emailed. Leave out to stamp now the first time it leaves draft. */
+  sentAt: isoTs.nullable().optional(),
+})
 export const draftDueBody = z.object({ today: dateStr.optional() })
 export const draftDueOut = z.object({ drafted: z.number() })
 

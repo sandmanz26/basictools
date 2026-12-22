@@ -3,12 +3,8 @@
 // Ids are UUIDs made in the browser (the server keeps them), so nothing has to be renamed afterwards.
 import type { Candidate, JobRole, Position, Project, StatusDef, Talent, TestQuestion } from '@/types'
 import { del, get, patch, post, put } from './client'
-import { reportSyncError } from './status'
+import { debounced, enqueue, listAll, nullIfEmpty, pool, type Rec } from './sync'
 
-type Rec = Record<string, unknown>
-interface Page<T> { data: T[]; meta: { page: number; pageSize: number; total: number } }
-
-export const newId = () => crypto.randomUUID()
 
 // ---------- shape mappers (server -> store). Empty dates and ids are null on the server and '' in the store ----------
 export const toProject = (p: Rec): Project => ({
@@ -51,68 +47,6 @@ const pick = (o: Rec, keys: readonly string[]): Rec => {
   if ('cvUrl' in out && !out.cvUrl) out.cvUrl = ''
   if ('cvFileName' in out && !out.cvFileName) out.cvFileName = ''
   return out
-}
-const nullIfEmpty = (o: Rec, keys: readonly string[]): Rec => {
-  const out = { ...o }
-  for (const k of keys) if (k in out && out[k] === '') out[k] = null
-  return out
-}
-
-// ---------- write queue: every save runs in order (a candidate is never saved before its project); quick edits to one record are merged ----------
-let chain: Promise<unknown> = Promise.resolve()
-const pending = new Map<string, { entity: string; patch: Rec; timer: ReturnType<typeof setTimeout>; send: (p: Rec) => Promise<unknown> }>()
-
-const run = (fn: () => Promise<unknown>) => {
-  const next = chain.then(fn).catch(reportSyncError)
-  chain = next
-  return next
-}
-export function enqueue(entity: string, fn: () => Promise<unknown>): Promise<unknown> {
-  flushEntity(entity)
-  return run(fn)
-}
-
-function flush(key: string) {
-  const p = pending.get(key)
-  if (!p) return
-  clearTimeout(p.timer)
-  pending.delete(key)
-  void run(() => p.send(p.patch))
-}
-function flushEntity(entity: string) { for (const [k, v] of [...pending]) if (v.entity === entity) flush(k) }
-export function flushAll() { for (const k of [...pending.keys()]) flush(k) }
-if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', flushAll)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll() })
-}
-
-const isObj = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
-
-/** Merge rapid edits of one record (typing) into one request. */
-function debounced(entity: string, kind: string, patchObj: Rec, send: (p: Rec) => Promise<unknown>) {
-  const key = `${entity}|${kind}`
-  const cur = pending.get(key)
-  if (cur) clearTimeout(cur.timer)
-  const merged: Rec = { ...(cur?.patch ?? {}) }
-  // Nested objects (info, pmFeatures, ...) merge one level so two quick edits of different fields both survive.
-  for (const [k, v] of Object.entries(patchObj)) merged[k] = isObj(v) && isObj(merged[k]) ? { ...(merged[k] as Rec), ...v } : v
-  pending.set(key, { entity, patch: merged, send, timer: setTimeout(() => flush(key), 600) })
-}
-
-/** Run jobs with a small concurrency limit (bulk imports). */
-async function pool<T>(items: T[], size: number, fn: (x: T) => Promise<unknown>) {
-  let i = 0
-  await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => { while (i < items.length) { const x = items[i++]; if (x !== undefined) await fn(x) } }))
-}
-
-// ---------- reading ----------
-async function listAll<T>(path: string, pageSize: number, extra: Rec = {}): Promise<T[]> {
-  const out: T[] = []
-  for (let page = 1; ; page++) {
-    const r = await get<Page<T>>(path, { page, pageSize, ...extra } as Record<string, string | number>)
-    out.push(...r.data)
-    if (out.length >= r.meta.total || r.data.length === 0) return out
-  }
 }
 export const fetchProjects = async () => (await listAll<Rec>('/projects', 200)).map(toProject)
 export const fetchPositions = async (projectId: string) => (await listAll<Rec>(`/projects/${projectId}/positions`, 200)).map(toPosition)

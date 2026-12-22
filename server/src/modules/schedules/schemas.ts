@@ -8,7 +8,8 @@ export type Frequency = z.infer<typeof frequencyEnum>
 
 export const itemIn = z.object({
   id: z.string().max(80).optional(),
-  description: z.string().trim().min(1).max(2000),
+  /** May be empty while a draft is being written; the web app will not email an invoice with a blank line. */
+  description: z.string().trim().max(2000),
   qty: z.number().min(0).max(1_000_000).default(1),
   /** In the currency's normal unit (rupiah, dollars with cents). */
   unitPrice: moneyIn.default(0),
@@ -50,7 +51,7 @@ const base = {
 }
 
 export const scheduleCreate = z
-  .object({ ...base, /** Leave out to use the billing profile's default payment term. */ termDays: termDays.optional() })
+  .object({ /** Browser-made id (optional). */ id: z.uuid().optional(), ...base, /** Leave out to use the billing profile's default payment term. */ termDays: termDays.optional() })
   .refine((s) => s.kind === 'payable' || s.projectId !== null, {
   path: ['projectId'],
   message: 'A receivable schedule must belong to a project.',
@@ -87,9 +88,15 @@ export const eventPatch = z.object({
   paidAt: dateStr.nullable().optional(),
   skipped: z.boolean().optional(),
   invoiceNo: z.string().max(40).optional(),
+  /** true = its invoice was deleted on purpose, do not draft it again. */
+  invoiceDeleted: z.boolean().optional(),
   paidAmount: moneyIn.nullable().optional(),
   withheld: moneyIn.nullable().optional(),
   paidNote: z.string().max(2000).optional(),
 })
+/** Every occurrence with progress, across all schedules (the web app builds its agenda from this). */
+export const eventListQuery = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(1000).default(200) })
+/** Browser-made id for the invoice, used only when a new one is created. */
+export const occurrenceInvoiceBody = z.object({ id: z.uuid().optional() }).nullish()
 export const occurrenceParams = z.object({ id: z.uuid(), date: dateStr })
 export const rangeQuery = z.object({ from: dateStr, to: dateStr })

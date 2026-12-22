@@ -1,6 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { nanoid } from 'nanoid'
 import { useStore } from '@/store'
+import { API_ON } from '@/api/client'
+import { sharedReady } from '@/api/sync'
 import { merge, sendMail } from '@/lib/microsoft'
 import { validEmail } from '@/lib/auth'
 import { loadAttachments } from '@/lib/attachments'
@@ -69,6 +71,9 @@ export async function runBroadcast(id: string) {
       const b = st().broadcasts.find((x) => x.id === id)
       const lead = st().leads.find((l) => l.id === queue[n])
       if (!b) return
+      // Leads come from the server: while they are not loaded (just signed in, signed out) a missing lead is not a failed one.
+      if (API_ON && !sharedReady()) { interrupted = true; pause = { reason: 'Waiting for the leads to load', resumeAt: new Date(Date.now() + 30_000).toISOString() }; break }
+      if (!lead && st().localOnly?.leads.some((l) => l.id === queue[n])) { interrupted = true; pause = { reason: 'These leads are only saved in this browser. Upload them (blue bar at the top), then resume', resumeAt: '' }; break }
       if (!lead || lead.unsubscribed || !validEmail(lead.email)) { st().setBroadcastRecipient(id, queue[n], 'failed'); continue }
       touchLease()
 

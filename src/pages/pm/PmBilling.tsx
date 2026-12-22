@@ -28,7 +28,7 @@ import { FilesCard } from '@/components/FilesCard'
 import { CalendarReminderButton } from '@/components/pm/CalendarReminderButton'
 import { agendaLeadDays, reminderFromAgenda, reminderFromSchedule } from '@/lib/calendarReminder'
 import { currencyOptions, decimalsOf, fmtMoney, fmtTotals, sumBy } from '@/lib/money'
-import { defaultBankId } from '@/store'
+import { defaultBankId, mkId } from '@/store'
 import type { Currency, Schedule, ScheduleTemplate } from '@/types'
 
 const rp = (n: number | null, c: Currency = 'IDR') => (n == null ? '' : fmtMoney(n, c))
@@ -100,7 +100,7 @@ export default function PmBilling() {
   const openNew = (kind: Schedule['kind']) => {
     const p = projects.find((x) => x.status === 'active')
     setIsNew(true)
-    setEditing({ id: 'sc-' + nanoid(6), kind, projectId: '', party: '', title: '', amount: null, frequency: 'monthly', day: 0, startDate: today, endDate: '', leadDays: kind === 'receivable' ? 5 : 3, termDays: 14, pic: p?.info.manager ?? '', notes: '', active: true, currency: 'IDR', bankId: kind === 'receivable' ? defaultBankId(billingProfile.banks, 'IDR') : '' })
+    setEditing({ id: mkId('sc-'), kind, projectId: '', party: '', title: '', amount: null, frequency: 'monthly', day: 0, startDate: today, endDate: '', leadDays: kind === 'receivable' ? 5 : 3, termDays: 14, pic: p?.info.manager ?? '', notes: '', active: true, currency: 'IDR', bankId: kind === 'receivable' ? defaultBankId(billingProfile.banks, 'IDR') : '' })
   }
   const pickProject = (id: string) => {
     if (!editing) return

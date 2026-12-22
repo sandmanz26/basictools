@@ -18,7 +18,8 @@ import { addDays, eventKey, localToday, nextOccurrence, repeatLabel, daysBetween
 import { sendMail } from '@/lib/microsoft'
 import { INVOICE_STATUS, balanceDue, billedTotals, effectiveStatus, invoiceEmail, invoiceSubtotal, invoiceTax, invoiceTotal, isPartlyPaid, lastPaymentDate, nextInvoiceNumber, outstanding, paidTotals, receivedTotal, todayStr, withheldTotal } from '@/lib/pm'
 import { curOf, currencyOptions, decimalsOf, fmtMoney, fmtTotals } from '@/lib/money'
-import { defaultBankId } from '@/store'
+import { defaultBankId, mkId } from '@/store'
+import { apiEmail } from '@/api/shared'
 import { FilesCard } from '@/components/FilesCard'
 import { CalendarReminderButton } from '@/components/pm/CalendarReminderButton'
 import { reminderFromInvoice } from '@/lib/calendarReminder'
@@ -68,7 +69,7 @@ export default function PmInvoices() {
   const nextNumber = () => nextInvoiceNumber(invoices)
   const create = () => {
     const t = todayStr()
-    const id = 'inv-' + nanoid(6)
+    const id = mkId('inv-')
     addInvoice({
       id, projectId: project.id, number: nextNumber(), clientName: info.client, clientEmail: info.stakeholders.find((x) => x.contact.includes('@'))?.contact ?? '',
       issueDate: t, dueDate: addDays(t, billingProfile.defaultTermDays ?? 14), items: [{ id: nanoid(5), description: '', qty: 1, unitPrice: 0 }], taxPct: billingProfile.defaultTaxPct ?? 11, status: 'draft', notes: billingProfile.paymentNote, sentAt: '',
@@ -208,10 +209,10 @@ export default function PmInvoices() {
               </SheetHeader>
               <div className="space-y-4 px-4 pb-6">
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1"><Label className="text-xs text-muted-foreground">Invoice number</Label><Input disabled={!canInvoice} value={open.number} onChange={(e) => upd(open.id, { number: e.target.value })} /></div>
+                  <div className="space-y-1"><Label className="text-xs text-muted-foreground">Invoice number</Label><Input disabled={!canInvoice} value={open.number} onChange={(e) => upd(open.id, { number: e.target.value })} />{invoices.some((x) => x.id !== open.id && x.number === open.number.trim()) && <p className="text-xs text-red-600">Another invoice already uses this number, so it is not saved yet.</p>}</div>
                   <div className="space-y-1"><Label className="text-xs text-muted-foreground">Status</Label><NativeSelect disabled={!canInvoice} className="w-full" value={open.status === 'overdue' ? 'sent' : open.status} onChange={(v) => upd(open.id, { status: v as InvoiceStatus })} options={[{ value: 'draft', label: 'Draft' }, { value: 'sent', label: 'Sent' }, { value: 'paid', label: 'Paid' }]} /></div>
                   <div className="space-y-1"><Label className="text-xs text-muted-foreground">Client name</Label><Input disabled={!canInvoice} value={open.clientName} onChange={(e) => upd(open.id, { clientName: e.target.value })} /></div>
-                  <div className="space-y-1"><Label className="text-xs text-muted-foreground">Client email</Label><Input disabled={!canInvoice} type="email" value={open.clientEmail} onChange={(e) => upd(open.id, { clientEmail: e.target.value })} /></div>
+                  <div className="space-y-1"><Label className="text-xs text-muted-foreground">Client email</Label><Input disabled={!canInvoice} type="email" value={open.clientEmail} onChange={(e) => upd(open.id, { clientEmail: e.target.value })} />{open.clientEmail.trim() && !apiEmail(open.clientEmail) && <p className="text-xs text-red-600">Not a complete email address, so it is not saved yet.</p>}</div>
                   <div className="space-y-1"><Label className="text-xs text-muted-foreground">Issue date</Label><Input disabled={!canInvoice} type="date" value={open.issueDate} onChange={(e) => upd(open.id, { issueDate: e.target.value })} /></div>
                   <div className="space-y-1"><Label className="text-xs text-muted-foreground">Due date</Label><Input disabled={!canInvoice} type="date" value={open.dueDate} onChange={(e) => upd(open.id, { dueDate: e.target.value })} /></div>
                   <div className="space-y-1"><Label className="text-xs text-muted-foreground">Currency</Label><NativeSelect disabled={!canInvoice || (open.payments?.length ?? 0) > 0} className="w-full" value={curOf(open)} onChange={(v) => upd(open.id, { currency: v as Invoice['currency'], bankId: defaultBankId(billingProfile.banks, v as Invoice['currency']) })} options={currencyOptions} /></div>

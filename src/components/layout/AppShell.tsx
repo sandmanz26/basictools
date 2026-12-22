@@ -12,6 +12,7 @@ import { useBroadcastAutoResume } from '@/lib/broadcast'
 import { useStorageFailed } from '@/lib/safeStorage'
 import { useAuth } from '@/auth'
 import { useApiStatus } from '@/api/status'
+import { LocalDataBanner } from '@/components/layout/LocalDataBanner'
 import { canOpen, needsProject } from '@/lib/access'
 import { NativeSelect } from '@/components/NativeSelect'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -246,6 +247,7 @@ export function AppShell() {
             <span><b>Your browser storage is full or blocked.</b> Recent changes are not being saved and will be lost on reload. Export what you need (CSV) now; large lists need the server database.</span>
           </div>
         )}
+        <LocalDataBanner />
         {syncError && (
           <div role="alert" className="flex items-center gap-2 border-b border-red-300 bg-red-50 px-4 py-2 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100">
             <TriangleAlert className="size-4 shrink-0" />

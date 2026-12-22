@@ -1,11 +1,11 @@
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { broadcastRecipients, budgetItems, emailTemplates, jobRoles, leadColumns, leads, members, milestones, projects, risks, statusUpdates, tasks } from '../../db/schema.js'
 import { audit } from '../../lib/audit.js'
 import { badRequest, conflict } from '../../lib/errors.js'
 import { getMktStages, getStatuses, setMktStages } from '../../lib/settings.js'
-import { dateStr, emailOrEmpty, idr, isoTs, stagesSchema } from '../../lib/schemas.js'
+import { dateStr, emailOrEmpty, idr, isoTs, patchOf, stagesSchema } from '../../lib/schemas.js'
 import { guard } from '../../plugins/authz.js'
 import { registerCrud, type ValidateContext } from './factory.js'
 
@@ -118,7 +118,10 @@ const projectStages = async ({ db, projectId }: ValidateContext, pick: 'pmStages
   return p?.s ?? []
 }
 
-const importLead = leadIn.partial()
+// The web app makes the ids in the browser; optional, on create only.
+const leadCreate = leadIn.extend({ id: z.uuid().optional() })
+const columnCreate = columnIn.extend({ id: z.uuid().optional() })
+const importLead = patchOf(leadCreate)
 
 export const crudRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app.ctx
@@ -177,7 +180,7 @@ export const crudRoutes: FastifyPluginAsyncZod = async (app) => {
   })
 
   registerCrud(app, {
-    entity: 'lead', path: 'leads', tag: 'marketing: leads', table: leads, create: leadIn, out: z.object({ ...meta, ...leadIn.shape }),
+    entity: 'lead', path: 'leads', tag: 'marketing: leads', table: leads, create: leadCreate, out: z.object({ ...meta, ...leadIn.shape }),
     read: ['module.mkt'], write: ['mkt.edit'], filters: { stage: leads.stage, source: leads.source, owner: leads.owner }, search: [leads.name, leads.company, leads.email, leads.tags], orderBy: leads.createdAt,
     // Queued sends to a deleted lead would only turn into failures: drop them.
     beforeDelete: async ({ db: dbx, id }) => {
@@ -192,16 +195,21 @@ export const crudRoutes: FastifyPluginAsyncZod = async (app) => {
     read: ['module.mkt'], write: ['mkt.edit'], search: [emailTemplates.name, emailTemplates.subject], orderBy: emailTemplates.createdAt,
   })
   registerCrud(app, {
-    entity: 'lead_column', path: 'lead-columns', tag: 'marketing: leads', table: leadColumns, create: columnIn, out: z.object({ ...meta, ...columnIn.shape }),
+    entity: 'lead_column', path: 'lead-columns', tag: 'marketing: leads', table: leadColumns, create: columnCreate, out: z.object({ ...meta, ...columnIn.shape }),
     read: ['module.mkt'], write: ['mkt.edit'], orderBy: leadColumns.sort,
   })
 
   // ---------- marketing pipeline stages ----------
   app.get('/settings/mkt-stages', { onRequest: guard('module.mkt'), schema: { tags: ['marketing: leads'], summary: 'Marketing pipeline stages', response: { 200: z.object({ stages: stagesSchema }) } } }, async () => ({ stages: await getMktStages(db) }))
-  app.put('/settings/mkt-stages', { onRequest: guard('mkt.edit'), schema: { tags: ['marketing: leads'], summary: 'Replace the marketing pipeline stages', body: z.object({ stages: stagesSchema }), response: { 200: z.object({ stages: stagesSchema }) } } }, async (req) => {
-    await setMktStages(db, req.body.stages)
+  app.put('/settings/mkt-stages', { onRequest: guard('mkt.edit'), schema: { tags: ['marketing: leads'], summary: 'Replace the marketing pipeline stages. Leads in a stage that is gone move to moveTo (default: the first stage)', body: z.object({ stages: stagesSchema, moveTo: z.string().max(80).optional() }), response: { 200: z.object({ stages: stagesSchema }) } } }, async (req) => {
+    const { stages, moveTo } = req.body
+    const ids = stages.map((s) => s.id)
+    const target = moveTo && ids.includes(moveTo) ? moveTo : (ids[0] ?? 'new')
+    await setMktStages(db, stages)
+    // A lead in a stage nobody can see would vanish from the board.
+    await db.update(leads).set({ stage: target }).where(notInArray(leads.stage, ids))
     await audit(db, req, { action: 'settings.mkt_stages', entity: 'settings', entityId: 'mktStages' })
-    return { stages: req.body.stages }
+    return { stages }
   })
 
   // ---------- bulk lead import (the owner's list of ~4,300 contacts) ----------
@@ -211,35 +219,55 @@ export const crudRoutes: FastifyPluginAsyncZod = async (app) => {
       onRequest: guard('mkt.edit'),
       schema: {
         tags: ['marketing: leads'],
-        summary: 'Bulk import leads, skipping emails that already exist (case-insensitive)',
-        body: z.object({ records: z.array(importLead).min(1).max(5000) }),
-        response: { 200: z.object({ total: z.number(), created: z.number(), skipped: z.number() }) },
+        summary: 'Bulk import leads. Emails that already exist (case-insensitive) are skipped, or with onDuplicate=update their non-empty fields are merged in',
+        body: z.object({ records: z.array(importLead).min(1).max(5000), onDuplicate: z.enum(['skip', 'update']).default('skip') }),
+        response: { 200: z.object({ total: z.number(), created: z.number(), updated: z.number(), skipped: z.number() }) },
       },
     },
     async (req) => {
       const stages = await getMktStages(db)
       const firstStage = stages[0]?.id ?? 'new'
       const emails = req.body.records.map((r) => (r.email ?? '').toLowerCase()).filter(Boolean)
-      const existing = new Set<string>()
+      const existing = new Map<string, string>()
       for (let i = 0; i < emails.length; i += 1000) {
-        const rows = await db.select({ e: sql<string>`lower(${leads.email})` }).from(leads).where(inArray(sql`lower(${leads.email})`, emails.slice(i, i + 1000)))
-        for (const r of rows) existing.add(r.e)
+        const rows = await db.select({ id: leads.id, e: sql<string>`lower(${leads.email})` }).from(leads).where(inArray(sql`lower(${leads.email})`, emails.slice(i, i + 1000)))
+        for (const r of rows) existing.set(r.e, r.id)
       }
+      // Ids are made by the browser, so a retried request must not fail on (or repeat) what the first one saved.
+      const ids = req.body.records.flatMap((r) => (r.id ? [r.id] : []))
+      const saved = new Set<string>()
+      for (let i = 0; i < ids.length; i += 1000) for (const r of await db.select({ id: leads.id }).from(leads).where(inArray(leads.id, ids.slice(i, i + 1000)))) saved.add(r.id)
       const seen = new Set<string>()
       const toInsert: (typeof leads.$inferInsert)[] = []
+      const updates: { id: string; r: z.infer<typeof importLead> }[] = []
       let skipped = 0
       for (const r of req.body.records) {
         const email = (r.email ?? '').toLowerCase()
-        if (email && (existing.has(email) || seen.has(email))) {
+        const hit = email ? existing.get(email) : undefined
+        if (hit && req.body.onDuplicate === 'update') {
+          updates.push({ id: hit, r })
+          continue
+        }
+        if ((r.id && saved.has(r.id)) || (email && (existing.has(email) || seen.has(email)))) {
           skipped++
           continue
         }
         if (email) seen.add(email)
         toInsert.push({ ...r, email, stage: r.stage && stages.some((s) => s.id === r.stage) ? r.stage : firstStage, source: r.source || 'Import' })
       }
-      for (let i = 0; i < toInsert.length; i += 500) await db.insert(leads).values(toInsert.slice(i, i + 500))
-      await audit(db, req, { action: 'lead.import', entity: 'lead', meta: { total: req.body.records.length, created: toInsert.length, skipped } })
-      return { total: req.body.records.length, created: toInsert.length, skipped }
+      await db.transaction(async (tx) => {
+        for (let i = 0; i < toInsert.length; i += 500) await tx.insert(leads).values(toInsert.slice(i, i + 500))
+        for (const { id, r } of updates) {
+          const { id: _id, custom, stage, ...rest } = r
+          const set: Record<string, unknown> = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== '' && v !== null && v !== undefined))
+          if (stage && stages.some((s) => s.id === stage)) set.stage = stage
+          const extra = Object.fromEntries(Object.entries(custom ?? {}).filter(([, v]) => v !== ''))
+          if (Object.keys(extra).length) set.custom = sql`${leads.custom} || ${JSON.stringify(extra)}::jsonb`
+          if (Object.keys(set).length) await tx.update(leads).set(set).where(eq(leads.id, id))
+        }
+      })
+      await audit(db, req, { action: 'lead.import', entity: 'lead', meta: { total: req.body.records.length, created: toInsert.length, updated: updates.length, skipped } })
+      return { total: req.body.records.length, created: toInsert.length, updated: updates.length, skipped }
     },
   )
 }

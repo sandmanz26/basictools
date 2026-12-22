@@ -1,11 +1,10 @@
 import { useState } from 'react'
-import { nanoid } from 'nanoid'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/NativeSelect'
-import { useStore } from '@/store'
+import { mkId, useStore } from '@/store'
 import { DEFAULT_LEAD_COLUMNS, LEAD_BUILTIN_COLUMNS } from '@/lib/constants'
 import type { FieldDef } from '@/types'
 
@@ -27,7 +26,7 @@ export function ColumnManager({ open, onOpenChange, canEdit }: { open: boolean; 
   const addField = () => {
     const t = label.trim()
     if (!t) return
-    const f: FieldDef = { id: nanoid(5), label: t, type, options: '' }
+    const f: FieldDef = { id: mkId(''), label: t, type, options: '' }
     setMktFields([...mktFields, f]); setMktColumns([...visible, 'cf:' + f.id]); setLabel(''); setType('text')
   }
   const removeField = (f: FieldDef) => {

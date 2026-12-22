@@ -1,6 +1,6 @@
 import { and, count, desc, eq, ilike, or, sql } from 'drizzle-orm'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
-import { bankAccounts, billingProfile, invoicePayments, invoices, projects, scheduleEvents } from '../../db/schema.js'
+import { bankAccounts, billingProfile, invoicePayments, invoices, projects, scheduleEvents, schedules } from '../../db/schema.js'
 import { minorOf } from '../../lib/amounts.js'
 import { audit } from '../../lib/audit.js'
 import { todayStr } from '../../lib/dates.js'
@@ -61,7 +61,16 @@ export const invoiceRoutes: FastifyPluginAsyncZod = async (app) => {
     const [p] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, req.body.projectId)).limit(1)
     if (!p) throw notFound('Project')
     await assertBank(req.body.bankId)
+    if (req.body.id) {
+      const [taken] = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.id, req.body.id)).limit(1)
+      if (taken) throw conflict('This invoice already exists.', 'DUPLICATE_ID')
+    }
+    if (req.body.scheduleKey) {
+      const [s] = await db.select({ id: schedules.id }).from(schedules).where(eq(schedules.id, req.body.scheduleKey.slice(0, 36))).limit(1)
+      if (!s) throw notFound('Schedule')
+    }
     const row = await insertInvoice(db, { ...req.body, taxPct: req.body.taxPct ?? (await defaultTax()) })
+    await syncScheduleEvent(db, row)
     await audit(db, req, { action: 'invoice.create', entity: 'invoice', entityId: row.id, meta: { number: row.number } })
     return reply.code(201).send(await full(row.id))
   })
@@ -72,6 +81,10 @@ export const invoiceRoutes: FastifyPluginAsyncZod = async (app) => {
     await assertBank(fields.bankId)
     const currency = fields.currency ?? cur.currency
     const changed = currency !== cur.currency
+    if (fields.number && fields.number !== cur.number) {
+      const [taken] = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.number, fields.number)).limit(1)
+      if (taken) throw conflict(`Invoice number ${fields.number} is already used.`, 'DUPLICATE_NUMBER')
+    }
     await db.transaction(async (tx) => {
       if (changed) {
         const [hasPay] = await tx.select({ id: invoicePayments.id }).from(invoicePayments).where(eq(invoicePayments.invoiceId, cur.id)).limit(1)
@@ -90,7 +103,7 @@ export const invoiceRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/invoices/:id/status', { onRequest: billing, schema: { tags, summary: 'Mark an invoice draft, sent or paid; keeps the billing reminder in step', params: idParam, body: statusBody, response: { 200: invoiceOut } } }, async (req) => {
     const cur = await getRow(req.params.id)
-    await setInvoiceStatus(db, cur, req.body.status)
+    await setInvoiceStatus(db, cur, req.body.status, req.body.sentAt)
     await audit(db, req, { action: `invoice.${req.body.status}`, entity: 'invoice', entityId: cur.id, meta: { number: cur.number, from: cur.status } })
     return full(cur.id)
   })
@@ -116,7 +129,7 @@ export const invoiceRoutes: FastifyPluginAsyncZod = async (app) => {
       if (inv.status === 'draft') throw conflict('Send the invoice before recording payments.', 'BAD_STATE')
       const amount = minorOf(b.amount, inv.currency, 'amount')
       const withheld = minorOf(b.withheld, inv.currency, 'withheld')
-      await tx.insert(invoicePayments).values({ invoiceId: inv.id, paidOn: b.date, amount, withheld, note: b.note, createdBy: auth(req).user.id })
+      await tx.insert(invoicePayments).values({ id: b.id, invoiceId: inv.id, paidOn: b.date, amount, withheld, note: b.note, createdBy: auth(req).user.id })
       await settleInvoice(tx, inv.id)
       return inv.id
     })

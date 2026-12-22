@@ -34,7 +34,7 @@ export const fileRefRoutes: FastifyPluginAsyncZod = async (app) => {
     const b = req.body
     need(req, b.ownerType)
     const ownerId = await assertOwner(db, b.ownerType, b.ownerId)
-    const [row] = await db.insert(fileRefs).values({ ownerType: b.ownerType, ownerId, name: b.name, url: b.url, category: b.category, size: b.size, source: b.source, addedBy: auth(req).user.id }).returning({ id: fileRefs.id })
+    const [row] = await db.insert(fileRefs).values({ id: b.id, ownerType: b.ownerType, ownerId, name: b.name, url: b.url, category: b.category, size: b.size, source: b.source, addedBy: auth(req).user.id }).returning({ id: fileRefs.id })
     if (!row) throw new Error('file ref insert failed')
     await audit(db, req, { action: 'file_ref.create', entity: 'file_ref', entityId: row.id, meta: { ownerType: b.ownerType, ownerId, name: b.name } })
     return reply.code(201).send(await get(row.id))

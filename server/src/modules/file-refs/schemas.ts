@@ -34,7 +34,7 @@ export const fileRefListQuery = z.object({
   ownerType: ownerTypeEnum,
   ownerId: z.string().trim().min(1).max(80),
 })
-export const fileRefCreate = z.object({ ownerType: ownerTypeEnum, ownerId: z.string().trim().min(1).max(80), ...fields })
+export const fileRefCreate = z.object({ /** Browser-made id (optional). */ id: z.uuid().optional(), ownerType: ownerTypeEnum, ownerId: z.string().trim().min(1).max(80), ...fields })
 export const fileRefUpdate = z.object({
   name: fields.name.optional(),
   url: fields.url.optional(),

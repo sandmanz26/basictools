@@ -65,13 +65,16 @@ export function registerCrud<T extends CrudTable, TIn extends z.ZodObject, TOut 
   }
   const projectCol = cfg.projectColumn
   const filterShape = Object.fromEntries(Object.keys(cfg.filters ?? {}).map((k) => [k, z.string().max(120).optional()]))
+  // Larger pages than elsewhere: the web app loads whole lists (about 4,300 leads) and the rate limit counts requests.
   const query = z.object({
     ...filterShape,
     q: z.string().trim().max(200).optional(),
     page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(200).default(50),
+    pageSize: z.coerce.number().int().min(1).max(1000).default(50),
   })
-  const patchSchema = patchOf(cfg.create)
+  // A browser-made id is accepted on create only; it can never be changed afterwards.
+  const { id: _id, ...patchShape } = cfg.create.shape as z.ZodRawShape
+  const patchSchema = patchOf(z.object(patchShape))
 
   const ensureProject = async (id: string) => {
     const [p] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).limit(1)
@@ -100,7 +103,7 @@ export function registerCrud<T extends CrudTable, TIn extends z.ZodObject, TOut 
       .select()
       .from(cfg.table as PgTable)
       .where(where)
-      .orderBy(desc(cfg.orderBy ?? cfg.table.createdAt))
+      .orderBy(desc(cfg.orderBy ?? cfg.table.createdAt), desc(idCol)) // the id keeps pages stable when a bulk import shares one timestamp
       .limit(pageSize)
       .offset(offsetOf({ page, pageSize }))
     return { data, meta: { page, pageSize, total } }

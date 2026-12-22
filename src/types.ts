@@ -615,6 +615,17 @@ export interface ScheduleEvent {
   attachments?: FileRef[] // this occurrence's vendor invoice, proof of payment …
 }
 
+/** Records made in this browser before leads and billing were saved on the server, waiting to be uploaded. */
+export interface LocalOnly {
+  leads: Lead[]
+  stages: Stage[] // the pipeline stages those leads used, when they were customised
+  fields: FieldDef[]
+  invoices: Invoice[]
+  schedules: Schedule[]
+  events: Record<string, ScheduleEvent>
+  profile: BillingProfile | null
+}
+
 export type AttendanceStatus = 'open' | 'closed' | 'missed'
 export interface AttendanceRecord {
   id: string

@@ -7,7 +7,7 @@ import type { Permission, User } from '@/types'
 import { loadMyMsConfig } from '@/api/account'
 import { forgetMicrosoft, friendlyMsError, microsoftIdToken } from '@/lib/microsoft'
 import { PERMISSIONS } from '@/lib/constants'
-import { hydrateHr, clearHr } from '@/api/hydrate'
+import { hydrateAll, clearAll } from '@/api/hydrate'
 import { reportSyncError } from '@/api/status'
 import { API_ON, ApiError, api, post, refreshSession, setAccessToken, setOnUnauthorized } from '@/api/client'
 import {
@@ -68,9 +68,9 @@ function adopt(u: ApiUser) {
 function startApiSession(r: ApiSession) {
   setAccessToken(r.accessToken)
   const user = adopt(r.user)
-  clearHr() // never show a previous account's cached data
-  clearDemoOnce()
-  void hydrateHr().catch(reportSyncError)
+  clearDemoOnce() // first: demo rows must not be mistaken for this browser's own unsaved records
+  clearAll() // never show a previous account's cached data
+  void hydrateAll().catch(reportSyncError)
   void loadMyMsConfig().catch(reportSyncError)
   return { userId: user.id, expiresAt: Date.now() + API_SESSION_MS }
 }
@@ -183,7 +183,7 @@ export const useAuth = create<AuthState>()(
       logout: () => {
         if (API_ON) void post('/auth/logout').catch(() => undefined)
         setAccessToken(null)
-        if (API_ON) clearHr()
+        if (API_ON) clearAll()
         forgetMicrosoft() // the next person on this browser must sign in to Microsoft themselves
         set({ session: null })
       },
@@ -288,7 +288,7 @@ if (API_ON) {
       if (!ok) return useAuth.setState({ session: null })
       try { adopt(await api<ApiUser>('GET', '/auth/me')) } catch { return useAuth.setState({ session: null }) }
       clearDemoOnce()
-      void hydrateHr().catch(reportSyncError)
+      void hydrateAll().catch(reportSyncError)
       void loadMyMsConfig().catch(reportSyncError)
     })
   }

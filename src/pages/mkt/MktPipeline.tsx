@@ -1,3 +1,6 @@
+import { API_ON } from '@/api/client'
+import { apiEmail } from '@/api/shared'
+import { toast } from '@/lib/toast'
 import { useMemo, useState } from 'react'
 import { CalendarDays, Columns3, Download, Mail, Plus, Search, SlidersHorizontal, Table2, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -64,9 +67,10 @@ export default function MktPipeline() {
       case 'stage': return <SelectCell value={l.stage} options={stageOpts} readOnly={ro} tone={stageTone(stages.find((x) => x.id === l.stage))} onChange={(v) => upd(l.id, { stage: v })} />
       case 'source': return <SelectCell value={l.source} options={sourceOpts} readOnly={ro} onChange={(v) => upd(l.id, { source: v })} />
       case 'value': return <NumberCell value={l.value} readOnly={ro} onCommit={(v) => upd(l.id, { value: v })} />
-      case 'nextActionDate': case 'lastContactAt': case 'createdAt': return <TextCell type="date" value={l[key]} readOnly={ro} onCommit={(v) => upd(l.id, { [key]: v })} />
+      case 'nextActionDate': case 'lastContactAt': case 'createdAt': return <TextCell type="date" value={l[key]} readOnly={ro || (API_ON && key === 'createdAt')} onCommit={(v) => upd(l.id, { [key]: v })} />
       case 'salutation': return <SelectCell value={l.salutation ?? ''} readOnly={ro} placeholder="Bapak/Ibu?" options={[{ value: '', label: '— (Bapak/Ibu)' }, ...SALUTATIONS.map((x) => ({ value: x, label: x }))]} onChange={(v) => upd(l.id, { salutation: v as Lead['salutation'] })} />
       case 'company': return <TextCell value={l.company} readOnly={ro} className="font-medium" onCommit={(v) => upd(l.id, { company: v })} />
+      case 'email': return <TextCell value={l.email} readOnly={ro} onCommit={(v) => { if (v.trim() && !apiEmail(v)) toast('That is not a complete email address, so it was not changed.', 'error', 5000); else upd(l.id, { email: v }) }} />
       default: return <TextCell value={String(l[key as keyof Lead] ?? '')} readOnly={ro} onCommit={(v) => upd(l.id, { [key]: v })} />
     }
   }
@@ -206,6 +210,7 @@ export default function MktPipeline() {
                     <div key={key} className={cn('space-y-1', key === 'email' && 'col-span-2')}>
                       <Label className="text-xs text-muted-foreground">{label}</Label>
                       <Input disabled={!canEdit} value={open[key]} onChange={(e) => upd(open.id, { [key]: e.target.value })} />
+                      {key === 'email' && open.email.trim() && !apiEmail(open.email) && <p className="text-xs text-red-600">This is not a complete email address, so it is not saved yet.</p>}
                     </div>
                   ))}
                   <div className="space-y-1"><Label className="text-xs text-muted-foreground">Salutation (for emails)</Label><NativeSelect disabled={!canEdit} className="w-full" value={open.salutation ?? ''} onChange={(v) => upd(open.id, { salutation: v as Lead['salutation'] })} options={[{ value: '', label: 'Unknown → "Bapak/Ibu"' }, ...SALUTATIONS.map((x) => ({ value: x, label: x }))]} /></div>

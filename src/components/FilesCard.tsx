@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/NativeSelect'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Card } from '@/components/pm/ui'
-import { useCurrentUser, useStore } from '@/store'
+import { mkId, useCurrentUser, useStore } from '@/store'
 import { useMicrosoft } from '@/lib/useMicrosoft'
 import { MAX_UPLOAD_BYTES, cleanName, listFolder, rootPath, uploadFile, type DriveFile } from '@/lib/sharepoint'
 import { fmtSize, safeUrl } from '@/lib/files'
@@ -58,8 +58,9 @@ export function FilesCard({ title = 'Files', files, onChange, categories, folder
   const [picking, setPicking] = useState<{ path: string[]; items: DriveFile[] | null } | null>(null)
   const [staged, setStaged] = useState<Staged[]>([])
 
-  const add = (list: Omit<FileRef, 'id' | 'addedAt' | 'addedBy' | 'category'>[], cat = category) =>
-    onChange([...files, ...list.map((f) => ({ ...f, id: nanoid(6), category: cat, addedAt: new Date().toISOString(), addedBy: user.name }))])
+  const refs = (list: Omit<FileRef, 'id' | 'addedAt' | 'addedBy' | 'category'>[], cat = category): FileRef[] =>
+    list.map((f) => ({ ...f, id: mkId(''), category: cat, addedAt: new Date().toISOString(), addedBy: user.name }))
+  const add = (list: Omit<FileRef, 'id' | 'addedAt' | 'addedBy' | 'category'>[], cat = category) => onChange([...files, ...refs(list, cat)])
 
   const stage = (picked: File[], cat = category) => {
     setError('')
@@ -72,6 +73,7 @@ export function FilesCard({ title = 'Files', files, onChange, categories, folder
   const save = async () => {
     setError('')
     const left: Staged[] = []
+    let all = files // `files` is the list from when Save was pressed: keep adding to one copy, or each file would replace the last
     let firstError = ''
     for (const st of staged) {
       try {
@@ -80,7 +82,8 @@ export function FilesCard({ title = 'Files', files, onChange, categories, folder
         const f = fileName === st.file.name ? st.file : new File([st.file], fileName, { type: st.file.type })
         setBusy(`Uploading ${fileName}…`)
         const r = await uploadFile(msConfig, f, folder, (pct) => setBusy(`Uploading ${fileName} ${pct}%`))
-        add([{ name: r.name, url: r.url, size: r.size, source: 'sharepoint' }], st.category)
+        all = [...all, ...refs([{ name: r.name, url: r.url, size: r.size, source: 'sharepoint' }], st.category)]
+        onChange(all)
       } catch (e) {
         left.push(st)
         firstError ||= friendlyMsError(e instanceof Error ? e.message : String(e))

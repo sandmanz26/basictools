@@ -16,6 +16,7 @@ import type {
   FieldDef,
   JobRole,
   Lead,
+  LocalOnly,
   MsConfig,
   SentEmail,
   Permission,
@@ -43,7 +44,10 @@ import { DEFAULT_STATUSES, FIELDS_STANDARD, DEFAULT_INFO, DEFAULT_PM_STAGES, NO_
 import { findTalent } from '@/lib/talent'
 import type { ImportRecord } from '@/lib/importExport'
 import { API_ON } from '@/api/client'
-import { fetchCandidates, newId, pushCandidate, pushImport, pushJobRole, pushPosition, pushProject, pushTalent } from '@/api/hr'
+import { fetchCandidates, pushCandidate, pushImport, pushJobRole, pushPosition, pushProject, pushTalent } from '@/api/hr'
+import { bankComplete, leadImportBody, pushInvoice, pushLead, pushProfile, pushSchedule, scheduleProblem, splitKey } from '@/api/shared'
+import { flushAll, isUuid, newId, sharedReady } from '@/api/sync'
+import { reload, syncNotice } from '@/api/status'
 import { findRole, PLACEHOLDER_TITLE, roleKey, rolesFromPositions } from '@/lib/jobRoles'
 import { DEFAULT_LEAD_COLUMNS, DEFAULT_MKT_STAGES, DEFAULT_STAGES, emptyRound, lostStageId, nextStageId, today } from '@/lib/constants'
 
@@ -88,6 +92,8 @@ interface State {
   msConfigs: Record<string, MsConfig>
   /** Clock-ins in browser-only mode (the server keeps them in API mode). */
   attendance: AttendanceRecord[]
+  /** API mode: leads and billing records only this browser has (null until the first load from the server). */
+  localOnly: LocalOnly | null
   currentUserId: string
   activeProjectId: string
 
@@ -278,6 +284,7 @@ const seed = () => ({
   statuses: DEFAULT_STATUSES(),
   billingProfile: { company: '', address: '', email: '', phone: '', taxId: '', paymentNote: '', banks: [], defaultTaxPct: 11, defaultTermDays: 14 } as BillingProfile,
   scheduleEvents: {} as Record<string, ScheduleEvent>,
+  localOnly: null as LocalOnly | null,
   broadcasts: [] as Broadcast[],
   meetingFollowups: {} as Record<string, MeetingFollowup>,
   projectMeetings: demo(DEMO_MEETINGS, []),
@@ -298,7 +305,7 @@ export function withMsDefaults(cfg?: Partial<MsConfig>): MsConfig {
 }
 
 /** Ids are UUIDs when the API is on (the server keeps the id the browser made), short random ids in demo mode. */
-const mkId = (prefix: string) => (API_ON ? newId() : prefix + nanoid(6))
+export const mkId = (prefix: string) => (API_ON ? newId() : prefix + nanoid(6))
 
 const stagesOf = (s: State, projectId: string) => s.projects.find((p) => p.id === projectId)?.stages ?? DEFAULT_STAGES()
 const stageById = (st: Stage[], id: string) => st.find((x) => x.id === id)
@@ -329,18 +336,72 @@ const mapC = (s: State, id: string, fn: (c: Candidate) => Candidate) =>
 const applyServerCandidate = (c: Candidate) => useStore.setState((s) => ({ candidates: s.candidates.map((x) => (x.id === c.id ? c : x)) }))
 const applyServerPosition = (p: Position) => useStore.setState((s) => ({ positions: s.positions.map((x) => (x.id === p.id ? { ...x, questions: p.questions } : x)) }))
 
+/** What the signed-in person may do, outside React. */
+const allowed = (p: Permission) => {
+  const s = useStore.getState()
+  return !!s.roles.find((r) => r.id === s.users.find((u) => u.id === s.currentUserId)?.roleId)?.permissions[p]
+}
+/** Save a lead change. "Last contacted" is a side effect of sending mail, so it is skipped quietly for people who may not edit leads. */
+const saveLead = (id: string, patch: Partial<Lead>) => {
+  if (!API_ON) return
+  if (Object.keys(patch).every((k) => k === 'lastContactAt') && !allowed('mkt.edit')) return
+  pushLead.update(id, patch)
+}
+/** Change an invoice on screen and keep its billing reminder in step: sending releases it, paying closes it. The server does the same on its side. */
+const applyInvoice = (id: string, patch: Partial<Invoice>) =>
+  useStore.setState((s) => {
+    const prev = s.invoices.find((x) => x.id === id)
+    const next = prev ? { ...prev, ...patch } : undefined
+    const invoices = s.invoices.map((x) => (x.id === id && next ? next : x))
+    if (!next?.scheduleKey) return { invoices }
+    const ev: ScheduleEvent = { issuedAt: '', invoiceNo: '', paidAt: '', skipped: false, ...(s.scheduleEvents[next.scheduleKey] as Partial<ScheduleEvent> | undefined) }
+    const sentNow = next.status !== 'draft' && !ev.issuedAt
+    const paidNow = next.status === 'paid' && !ev.paidAt
+    const reopened = prev?.status === 'paid' && next.status !== 'paid' && !!ev.paidAt // a payment was removed again
+    if (!sentNow && !paidNow && !reopened && ev.invoiceNo === next.number) return { invoices }
+    return {
+      invoices,
+      scheduleEvents: {
+        ...s.scheduleEvents,
+        [next.scheduleKey]: {
+          ...ev, invoiceId: next.id, invoiceNo: next.number,
+          issuedAt: ev.issuedAt || (next.status !== 'draft' ? (next.sentAt ? localDay(next.sentAt) : next.issueDate) : ''),
+          paidAt: next.status === 'paid' ? ev.paidAt || lastPaymentDate(next) || localToday() : reopened ? '' : ev.paidAt,
+        },
+      },
+    }
+  })
+/** The number the server gave a new invoice, unless the person already typed their own. */
+const adoptNumber = (local: Invoice) => (saved: Invoice) => {
+  if (saved.id !== local.id) return void reload() // the occurrence already had an invoice, made by a colleague
+  if (useStore.getState().invoices.find((x) => x.id === local.id)?.number === local.number) applyInvoice(local.id, { number: saved.number })
+}
+/** A bill's schedule progress, saved for the shared agenda (the bill itself is still browser-only). */
+const saveBillEvent = (key: string | undefined, before: ScheduleEvent | undefined) => {
+  const s = useStore.getState()
+  const ev = key ? s.scheduleEvents[key] : undefined
+  if (!API_ON || !key || !ev || ev === before || !isUuid(splitKey(key)[0])) return
+  const cur = s.schedules.find((x) => x.id === splitKey(key)[0])?.currency ?? 'IDR'
+  pushSchedule.event(key, { invoiceNo: ev.invoiceNo, paidAt: ev.paidAt, paidAmount: ev.paidAmount }, before, cur)
+}
+
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
       ...seed(),
-      setMktStages: (stages) => set({ mktStages: stages }),
-      setMktFields: (fields) => set((s) => ({
-        mktFields: fields,
-        mktColumns: s.mktColumns.filter((k) => !k.startsWith('cf:') || fields.some((f) => 'cf:' + f.id === k)),
-      })),
+      setMktStages: (stages) => { set({ mktStages: stages }); if (API_ON) pushLead.stages(stages) },
+      setMktFields: (fields) => {
+        const before = get().mktFields
+        set((s) => ({
+          mktFields: fields,
+          mktColumns: s.mktColumns.filter((k) => !k.startsWith('cf:') || fields.some((f) => 'cf:' + f.id === k)),
+        }))
+        if (API_ON) pushLead.fields(before, fields)
+      },
       setMktColumns: (cols) => set({ mktColumns: cols }),
       importLeads: (records, onDuplicate) => {
         const sum = { added: 0, updated: 0, skipped: 0 }
+        const send: Record<string, unknown>[] = []
         set((s) => {
           let leads = [...s.leads]
           const byEmail = new Map(leads.filter((l) => l.email).map((l) => [l.email.trim().toLowerCase(), l.id]))
@@ -357,55 +418,82 @@ export const useStore = create<State>()(
                 next.custom = { ...(l.custom ?? {}), ...Object.fromEntries(Object.entries(r.custom ?? {}).filter(([, v]) => v !== '')) }
                 return next
               })
+              send.push(leadImportBody(r))
               sum.updated++
             } else {
               const l: Lead = {
-                id: 'l-' + nanoid(6), name: '', company: '', title: '', email: '', phone: '', source: 'Import', stage: s.mktStages[0]?.id ?? '', value: null,
+                id: mkId('l-'), name: '', company: '', title: '', email: '', phone: '', source: 'Import', stage: s.mktStages[0]?.id ?? '', value: null,
                 owner: s.users.find((u) => u.id === s.currentUserId)?.name ?? '', nextAction: '', nextActionDate: '', tags: '', notes: '',
                 createdAt: today(), lastContactAt: '', unsubscribed: false, custom: {}, ...r,
               }
               fresh.push(l)
+              send.push({ id: l.id, ...leadImportBody(l) })
               if (key) byEmail.set(key, l.id)
               sum.added++
             }
           }
           return { leads: [...fresh, ...leads] }
         })
+        if (API_ON && send.length) void pushLead.importMany(send, onDuplicate, () => void reload())
         return sum
       },
-      removeMktStage: (stageId, moveTo) =>
-        set((s) => ({ mktStages: s.mktStages.filter((x) => x.id !== stageId), leads: s.leads.map((l) => (l.stage === stageId ? { ...l, stage: moveTo } : l)) })),
+      removeMktStage: (stageId, moveTo) => {
+        set((s) => ({ mktStages: s.mktStages.filter((x) => x.id !== stageId), leads: s.leads.map((l) => (l.stage === stageId ? { ...l, stage: moveTo } : l)) }))
+        if (API_ON) void pushLead.removeStage(get().mktStages, moveTo)
+      },
       addLead: (l) => {
-        const id = 'l-' + nanoid(6)
+        const id = mkId('l-')
         set((s) => ({
           leads: [{
             id, name: 'New lead', company: '', title: '', email: '', phone: '', source: 'Website', stage: s.mktStages[0]?.id ?? '', value: null,
             owner: s.users.find((u) => u.id === s.currentUserId)?.name ?? '', nextAction: '', nextActionDate: '', tags: '', notes: '', createdAt: today(), lastContactAt: '', unsubscribed: false, ...l,
           }, ...s.leads],
         }))
+        const lead = get().leads.find((x) => x.id === id)
+        if (API_ON && lead) void pushLead.create(lead)
         return id
       },
-      updateLead: (id, patch) => set((s) => ({ leads: s.leads.map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
-      deleteLead: (id) =>
+      updateLead: (id, patch) => {
+        set((s) => ({ leads: s.leads.map((l) => (l.id === id ? { ...l, ...patch } : l)) }))
+        saveLead(id, patch)
+      },
+      deleteLead: (id) => {
+        if (API_ON) void pushLead.remove(id)
         set((s) => ({
           leads: s.leads.filter((l) => l.id !== id),
           // pending sends to a deleted lead would only be counted as failures
           broadcasts: s.broadcasts.map((b) => (id in b.recipients ? { ...b, recipients: Object.fromEntries(Object.entries(b.recipients).filter(([k]) => k !== id)) } : b)),
-        })),
+        }))
+      },
       upsertTemplate: (t) => set((s) => ({ templates: s.templates.some((x) => x.id === t.id) ? s.templates.map((x) => (x.id === t.id ? t : x)) : [...s.templates, t] })),
       deleteTemplate: (id) => set((s) => ({ templates: s.templates.filter((x) => x.id !== id) })),
-      logEmail: (e) =>
+      logEmail: (e) => {
         set((s) => ({
           emails: [e, ...s.emails].slice(0, EMAIL_LOG_CAP),
           leads: e.status === 'sent' ? s.leads.map((l) => (l.id === e.leadId ? { ...l, lastContactAt: e.sentAt.slice(0, 10) } : l)) : s.leads,
-        })),
-      addSchedule: (x) => set((s) => ({ schedules: [x, ...s.schedules] })),
-      updateSchedule: (id, patch) => set((s) => ({ schedules: s.schedules.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
-      deleteSchedule: (id) => set((s) => ({
+        }))
+        if (e.status === 'sent' && get().leads.some((l) => l.id === e.leadId)) saveLead(e.leadId, { lastContactAt: e.sentAt.slice(0, 10) })
+      },
+      addSchedule: (x) => {
+        const problem = API_ON ? scheduleProblem(x) : ''
+        if (problem) return syncNotice(`The schedule was not added: ${problem}.`)
+        set((s) => ({ schedules: [x, ...s.schedules] }))
+        if (API_ON) pushSchedule.create(x)
+      },
+      updateSchedule: (id, patch) => {
+        const before = get().schedules.find((x) => x.id === id)
+        if (!before) return
+        const next = { ...before, ...patch }
+        const problem = API_ON ? scheduleProblem(next) : ''
+        if (problem) return syncNotice(`The schedule was not changed: ${problem}.`)
+        set((s) => ({ schedules: s.schedules.map((x) => (x.id === id ? next : x)) }))
+        if (API_ON) pushSchedule.update(next, before)
+      },
+      deleteSchedule: (id) => { if (API_ON) void pushSchedule.remove(id); set((s) => ({
         schedules: s.schedules.filter((x) => x.id !== id),
         scheduleEvents: Object.fromEntries(Object.entries(s.scheduleEvents).filter(([k]) => !k.startsWith(id + ':'))),
-      })),
-      setScheduleEvent: (key, patch) => set((s) => {
+      })) },
+      setScheduleEvent: (key, patch) => { const before = get().scheduleEvents[key]; set((s) => {
         const next = { ...s.scheduleEvents }
         if (patch === null) delete next[key]
         else {
@@ -413,45 +501,45 @@ export const useStore = create<State>()(
           next[key] = { issuedAt: '', invoiceNo: '', paidAt: '', skipped: false, ...prev, ...patch }
         }
         return { scheduleEvents: next }
-      }),
-      importSchedules: (list) => set((s) => ({ schedules: [...list, ...s.schedules] })),
-      addInvoice: (i) => set((s) => ({ invoices: [i, ...s.invoices] })),
+      })
+        if (API_ON) pushSchedule.event(key, patch, before, get().schedules.find((x) => x.id === splitKey(key)[0])?.currency ?? 'IDR')
+      },
+      importSchedules: (list) => {
+        const ok = API_ON ? list.filter((x) => !scheduleProblem(x)) : list
+        set((s) => ({ schedules: [...ok, ...s.schedules] }))
+        if (API_ON) ok.forEach(pushSchedule.create)
+        if (ok.length < list.length) syncNotice(`${list.length - ok.length} of ${list.length} schedules were not imported: an invoice schedule needs a project that exists here, and every schedule needs a start date.`)
+      },
+      addInvoice: (i) => {
+        set((s) => ({ invoices: [i, ...s.invoices] }))
+        if (API_ON) void pushInvoice.create(i, adoptNumber(i))
+      },
       // Keep the billing reminders in step with the document: sending releases it, paying closes it.
-      updateInvoice: (id, patch) =>
-        set((s) => {
-          const prev = s.invoices.find((x) => x.id === id)
-          const next = prev ? { ...prev, ...patch } : undefined
-          const invoices = s.invoices.map((x) => (x.id === id && next ? next : x))
-          if (!next?.scheduleKey) return { invoices }
-          const ev: ScheduleEvent = { issuedAt: '', invoiceNo: '', paidAt: '', skipped: false, ...(s.scheduleEvents[next.scheduleKey] as Partial<ScheduleEvent> | undefined) }
-          const sentNow = next.status !== 'draft' && !ev.issuedAt
-          const paidNow = next.status === 'paid' && !ev.paidAt
-          const reopened = prev?.status === 'paid' && next.status !== 'paid' && !!ev.paidAt // a payment was removed again
-          if (!sentNow && !paidNow && !reopened && ev.invoiceNo === next.number) return { invoices }
-          return {
-            invoices,
-            scheduleEvents: {
-              ...s.scheduleEvents,
-              [next.scheduleKey]: {
-                ...ev, invoiceId: next.id, invoiceNo: next.number,
-                issuedAt: ev.issuedAt || (next.status !== 'draft' ? (next.sentAt ? localDay(next.sentAt) : next.issueDate) : ''),
-                paidAt: next.status === 'paid' ? ev.paidAt || lastPaymentDate(next) || localToday() : reopened ? '' : ev.paidAt,
-              },
-            },
-          }
-        }),
+      updateInvoice: (id, patch) => {
+        const before = get().invoices.find((x) => x.id === id)
+        applyInvoice(id, patch)
+        const next = get().invoices.find((x) => x.id === id)
+        if (!API_ON || !before || !next) return
+        // Numbers are unique. While typing, a number can pass through one that is taken: hold it back (the page says so).
+        const { number, ...rest } = patch
+        const taken = number !== undefined && get().invoices.some((x) => x.id !== id && x.number === number.trim())
+        pushInvoice.update(id, taken ? rest : patch, next, before)
+      },
       // Record money received. The invoice closes by itself once payments plus withheld tax cover the total.
-      addPayment: (invoiceId, p) => {
+      addPayment: (invoiceId, raw) => {
         const inv = get().invoices.find((x) => x.id === invoiceId)
         if (!inv) return
+        const p = API_ON && !isUuid(raw.id) ? { ...raw, id: newId() } : raw
         const next = { ...inv, payments: [...(inv.payments ?? []), p] }
-        get().updateInvoice(invoiceId, { payments: next.payments, status: balanceDue(next) <= 0 ? 'paid' : inv.status === 'draft' ? 'sent' : inv.status === 'paid' ? 'sent' : inv.status })
+        applyInvoice(invoiceId, { payments: next.payments, status: balanceDue(next) <= 0 ? 'paid' : inv.status === 'draft' ? 'sent' : inv.status === 'paid' ? 'sent' : inv.status })
+        if (API_ON) void pushInvoice.addPayment(inv, p)
       },
       removePayment: (invoiceId, paymentId) => {
         const inv = get().invoices.find((x) => x.id === invoiceId)
         if (!inv) return
         const next = { ...inv, payments: (inv.payments ?? []).filter((x) => x.id !== paymentId) }
-        get().updateInvoice(invoiceId, { payments: next.payments, status: balanceDue(next) <= 0 && next.payments.length ? 'paid' : inv.status === 'paid' ? 'sent' : inv.status })
+        applyInvoice(invoiceId, { payments: next.payments, status: balanceDue(next) <= 0 && next.payments.length ? 'paid' : inv.status === 'paid' ? 'sent' : inv.status })
+        if (API_ON) void pushInvoice.removePayment(invoiceId, paymentId)
       },
       // Incoming invoices. A bill made from a payable schedule keeps that occurrence's "paid" mark in step.
       addBill: (b) => {
@@ -460,7 +548,9 @@ export const useStore = create<State>()(
         set((s) => ({ bills: [bill, ...s.bills] }))
         return id
       },
-      updateBill: (id, patch) =>
+      updateBill: (id, patch) => {
+        const key = { ...get().bills.find((x) => x.id === id), ...patch }.scheduleKey
+        const before = key ? get().scheduleEvents[key] : undefined
         set((s) => {
           const prev = s.bills.find((x) => x.id === id)
           if (!prev) return {}
@@ -482,7 +572,9 @@ export const useStore = create<State>()(
               },
             },
           }
-        }),
+        })
+        saveBillEvent(key, before)
+      },
       deleteBill: (id) => set((s) => ({ bills: s.bills.filter((x) => x.id !== id) })),
       addBillPayment: (billId, p) => {
         const b = get().bills.find((x) => x.id === billId)
@@ -496,12 +588,14 @@ export const useStore = create<State>()(
         const next = { ...b, payments: (b.payments ?? []).filter((x) => x.id !== paymentId) }
         get().updateBill(billId, { payments: next.payments, status: statusAfterPayments(next) })
       },
-      deleteInvoice: (id) =>
+      deleteInvoice: (id) => {
+        if (API_ON) void pushInvoice.remove(id)
         set((s) => ({
           invoices: s.invoices.filter((x) => x.id !== id),
           // invoiceId '' means deleted on purpose: don't auto-draft it again
           scheduleEvents: Object.fromEntries(Object.entries(s.scheduleEvents).map(([k, e]) => [k, e.invoiceId === id ? { ...e, invoiceId: '' } : e])),
-        })),
+        }))
+      },
       setStatuses: (statuses) => { set({ statuses }); if (API_ON) pushProject.setStatuses(statuses) },
       // Move every project and status update from one status to another (used before deleting a status).
       remapStatus: (fromId, toId) => {
@@ -515,7 +609,17 @@ export const useStore = create<State>()(
         set((s) => ({ projects: s.projects.map((p) => (p.id === projectId ? { ...p, pmFeatures: f } : p)) }))
         if (API_ON) pushProject.update(projectId, { pmFeatures: f })
       },
-      setBillingProfile: (patch) => set((s) => ({ billingProfile: { ...s.billingProfile, ...patch } })),
+      setBillingProfile: (patch) => {
+        const before = get().billingProfile
+        const next = { ...before, ...patch }
+        if (API_ON && next.banks) {
+          const banks = next.banks.filter(bankComplete).map((b) => (isUuid(b.id) ? b : { ...b, id: newId() }))
+          if (banks.length < next.banks.length) syncNotice('A bank account needs a bank name and an account number, so an incomplete one was not saved.')
+          next.banks = banks
+        }
+        set({ billingProfile: next })
+        if (API_ON) pushProfile(before, next)
+      },
 
       // One recurring occurrence -> one draft invoice, filled from the schedule (and its project).
       createInvoiceFromSchedule: (scheduleId, date) => {
@@ -530,7 +634,7 @@ export const useStore = create<State>()(
         const period = periodLabel(sch, date)
         const base = t?.items.length ? t.items : [{ id: 'x', description: sch.title || 'Services', qty: 1, unitPrice: sch.amount ?? 0 }]
         const items = base.map((it, i) => ({ ...it, id: nanoid(5), description: i === 0 && period ? `${it.description} (${period})` : it.description }))
-        const id = 'inv-' + nanoid(6)
+        const id = mkId('inv-')
         const number = nextInvoiceNumber(s.invoices, date)
         const inv: Invoice = {
           id, projectId: project.id, number, clientName: sch.party || project.info.client,
@@ -543,11 +647,18 @@ export const useStore = create<State>()(
           invoices: [inv, ...st.invoices],
           scheduleEvents: { ...st.scheduleEvents, [key]: { issuedAt: '', paidAt: '', skipped: false, ...(st.scheduleEvents[key] as Partial<ScheduleEvent> | undefined), invoiceNo: number, invoiceId: id } },
         }))
+        if (API_ON) void pushInvoice.fromSchedule(id, sch.id, date, adoptNumber(inv))
         return id
       },
       // Called on app open: prepare the draft for every invoice whose reminder window has started.
       draftDueInvoices: (today) => {
         const s = get()
+        if (API_ON) { // the server prepares them, so two open browsers never make the same invoice twice
+          if (!sharedReady() || !s.schedules.some((x) => x.active && x.kind === 'receivable')) return 0
+          flushAll()
+          void pushInvoice.draftDue(today, () => void reload())
+          return 0
+        }
         let n = 0
         for (const sch of s.schedules) {
           if (!sch.active || sch.kind !== 'receivable' || !sch.projectId || sch.autoDraft === false) continue
@@ -622,6 +733,7 @@ export const useStore = create<State>()(
             budget: s.budget.filter((x) => x.projectId !== id),
             updates: s.updates.filter((x) => x.projectId !== id),
             invoices: s.invoices.filter((x) => x.projectId !== id),
+            schedules: API_ON ? s.schedules.filter((x) => x.projectId !== id) : s.schedules, // the server deletes them with the project
             projectMeetings: s.projectMeetings.filter((x) => x.projectId !== id),
             activeProjectId: s.activeProjectId === id ? (projects.find((p) => p.status === 'active') ?? projects[0])?.id ?? '' : s.activeProjectId,
           }

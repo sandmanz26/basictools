@@ -1,4 +1,4 @@
-import { and, count, desc, eq } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray } from 'drizzle-orm'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { billingProfile, scheduleEvents, schedules } from '../../db/schema.js'
@@ -12,7 +12,7 @@ import { purgeEventRefs, purgeFileRefs } from '../file-refs/service.js'
 import { invoiceOut } from '../invoices/schemas.js'
 import { createInvoiceFromSchedule, hydrate } from '../invoices/service.js'
 import { occurrenceDates } from './billing.js'
-import { eventOut, eventPatch, occurrenceParams, rangeQuery, scheduleCreate, scheduleListQuery, scheduleOut, scheduleUpdate } from './schemas.js'
+import { eventListQuery, eventOut, eventPatch, occurrenceInvoiceBody, occurrenceParams, rangeQuery, scheduleCreate, scheduleListQuery, scheduleOut, scheduleUpdate } from './schemas.js'
 import { assertBank, assertTemplate, eventDtos, occurrenceAmounts, reconvertSchedule, scheduleDtos } from './service.js'
 
 export const scheduleRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -35,7 +35,7 @@ export const scheduleRoutes: FastifyPluginAsyncZod = async (app) => {
     const { kind, projectId, active, page, pageSize } = req.query
     const where = and(kind ? eq(schedules.kind, kind) : undefined, projectId ? eq(schedules.projectId, projectId) : undefined, active ? eq(schedules.active, active === 'true') : undefined)
     const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(schedules).where(where)
-    const rows = await db.select().from(schedules).where(where).orderBy(desc(schedules.createdAt)).limit(pageSize).offset(offsetOf(req.query))
+    const rows = await db.select().from(schedules).where(where).orderBy(desc(schedules.createdAt), desc(schedules.id)).limit(pageSize).offset(offsetOf(req.query))
     return { data: await scheduleDtos(db, rows), meta: { page, pageSize, total } }
   })
 
@@ -85,6 +85,17 @@ export const scheduleRoutes: FastifyPluginAsyncZod = async (app) => {
     return { ok: true as const }
   })
 
+  app.get('/schedule-events', { onRequest: billing, schema: { tags, summary: 'Progress of every occurrence of every schedule', querystring: eventListQuery, response: { 200: listOf(eventOut) } } }, async (req) => {
+    const { page, pageSize } = req.query
+    const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(scheduleEvents)
+    const rows = await db.select().from(scheduleEvents).orderBy(asc(scheduleEvents.scheduleId), asc(scheduleEvents.occurrenceDate)).limit(pageSize).offset(offsetOf(req.query))
+    const ids = [...new Set(rows.map((r) => r.scheduleId))]
+    const cur = new Map((ids.length ? await db.select({ id: schedules.id, c: schedules.currency }).from(schedules).where(inArray(schedules.id, ids)) : []).map((s) => [s.id, s.c]))
+    const data: z.infer<typeof eventOut>[] = []
+    for (const c of new Set(cur.values())) data.push(...(await eventDtos(db, c, rows.filter((r) => cur.get(r.scheduleId) === c))))
+    return { data, meta: { page, pageSize, total } }
+  })
+
   const occurrenceOut = z.object({
     date: z.string(),
     event: eventOut.nullable(),
@@ -130,8 +141,8 @@ export const scheduleRoutes: FastifyPluginAsyncZod = async (app) => {
     return { ok: true as const }
   })
 
-  app.post('/schedules/:id/occurrences/:date/invoice', { onRequest: billing, schema: { tags, summary: 'Create (or return) the draft invoice for one occurrence of a receivable schedule', params: occurrenceParams, response: { 200: invoiceOut } } }, async (req) => {
-    const inv = await createInvoiceFromSchedule(db, req.params.id, req.params.date)
+  app.post('/schedules/:id/occurrences/:date/invoice', { onRequest: billing, schema: { tags, summary: 'Create (or return) the draft invoice for one occurrence of a receivable schedule', params: occurrenceParams, body: occurrenceInvoiceBody, response: { 200: invoiceOut } } }, async (req) => {
+    const inv = await createInvoiceFromSchedule(db, req.params.id, req.params.date, req.body?.id)
     await audit(db, req, { action: 'invoice.create_from_schedule', entity: 'invoice', entityId: inv.id, meta: { scheduleId: req.params.id, date: req.params.date } })
     const [out] = await hydrate(db, [inv])
     if (!out) throw notFound('Invoice')

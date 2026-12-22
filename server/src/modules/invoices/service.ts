@@ -88,6 +88,7 @@ const toItemRows = (invoiceId: string, items: ItemInput[], currency: string) =>
   items.map((it, i) => ({ invoiceId, description: it.description, qty: it.qty, unitPrice: minorOf(it.unitPrice, currency, `items[${i}].unitPrice`), ref: it.ref ?? null, sort: i }))
 
 interface NewInvoice {
+  id?: string
   projectId: string
   number?: string
   clientName: string
@@ -177,16 +178,18 @@ export async function syncScheduleEvent(tx: DbOrTx, inv: InvoiceRow, opts: Event
 }
 
 /** Move an invoice between draft / sent / paid, stamping the timestamps and syncing the reminder. */
-export async function setInvoiceStatus(db: Db, inv: InvoiceRow, status: InvoiceRow['status']): Promise<InvoiceRow> {
+export async function setInvoiceStatus(db: Db, inv: InvoiceRow, status: InvoiceRow['status'], sentAt?: string | null): Promise<InvoiceRow> {
   return db.transaction(async (tx) => {
     const now = isoNow()
     const patch: Partial<InvoiceRow> = { status }
-    if (status !== 'draft' && !inv.sentAt) patch.sentAt = now
+    if (sentAt !== undefined) patch.sentAt = sentAt
+    else if (status !== 'draft' && !inv.sentAt) patch.sentAt = now
     if (status === 'paid' && !inv.paidAt) patch.paidAt = now
     if (status !== 'paid') patch.paidAt = null
     const [row] = await tx.update(invoices).set(patch).where(eq(invoices.id, inv.id)).returning()
     if (!row) throw notFound('Invoice')
-    await syncScheduleEvent(tx, row)
+    // Taking "paid" back also reopens the billing reminder.
+    await syncScheduleEvent(tx, row, { reopen: inv.status === 'paid' && status !== 'paid' })
     return row
   })
 }
@@ -207,7 +210,7 @@ export async function settleInvoice(tx: DbOrTx, invoiceId: string): Promise<Invo
   const closed = pays.length > 0 && balanceOf(inv.status, total, pays) <= 0
   const status: InvoiceRow['status'] = closed ? 'paid' : inv.status === 'paid' ? 'sent' : inv.status
   const patch: Partial<InvoiceRow> = { status, paidAt: closed ? `${lastDate(pays)}T12:00:00.000Z` : null }
-  if (status !== 'draft' && !inv.sentAt) patch.sentAt = isoNow()
+  // sent_at is left alone: null here means "marked as sent by hand", and a payment does not make it emailed.
   const [row] = await tx.update(invoices).set(patch).where(eq(invoices.id, invoiceId)).returning()
   if (!row) throw notFound('Invoice')
   await syncScheduleEvent(
@@ -221,7 +224,7 @@ export async function settleInvoice(tx: DbOrTx, invoiceId: string): Promise<Invo
 }
 
 /** One recurring occurrence becomes one draft invoice, filled from the schedule and its project. Idempotent per occurrence. */
-export async function createInvoiceFromSchedule(db: Db, scheduleId: string, date: string): Promise<InvoiceRow> {
+export async function createInvoiceFromSchedule(db: Db, scheduleId: string, date: string, id?: string): Promise<InvoiceRow> {
   const [sch] = await db.select().from(schedules).where(eq(schedules.id, scheduleId)).limit(1)
   if (!sch) throw notFound('Schedule')
   if (sch.kind !== 'receivable' || !sch.projectId) throw badRequest('Only receivable schedules linked to a project can create invoices.')
@@ -239,6 +242,7 @@ export async function createInvoiceFromSchedule(db: Db, scheduleId: string, date
   const base: ItemInput[] = t?.items.length ? t.items : [{ description: sch.title || 'Services', qty: 1, unitPrice: fromMinor(sch.amount ?? 0, sch.currency) }]
   const items = base.map((it, i) => ({ description: i === 0 && period ? `${it.description} (${period})` : it.description, qty: it.qty, unitPrice: it.unitPrice, ref: it.ref }))
   const inv = await insertInvoice(db, {
+    id,
     projectId: project.id,
     clientName: sch.party || project.info.client,
     clientEmail: t?.clientEmail || project.info.stakeholders.find((x) => x.contact.includes('@'))?.contact || '',
